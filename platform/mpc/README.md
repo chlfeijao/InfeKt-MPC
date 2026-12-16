@@ -1,0 +1,69 @@
+# InfeKt no MPC (standalone)
+
+O motor do InfeKt-FM1 como plugin de instrumento para MPCs standalone com **MPC OS 3.10.1 ou mais novo**,
+pelo **MPC Plugin SDK 1.2** da Akai. Um mesmo pacote roda nos MPCs de 32 bits (Live, Live II, One, One+, X,
+X SE, **Key 61**, Key 37, Force: `infekt-arm32.so`) e nos de 64 bits (Live III, XL: `infekt-arm64.so`).
+
+Status: **fase 1, não testado em hardware ainda.** Passa no validador e no `host_sim` do SDK.
+
+## O que tem
+
+- O motor 1.26 inteiro (`../../engine/`), sem alterações, várias instâncias por projeto.
+- Os bancos de fábrica A e B (256 patches) como programas do MPC.
+- 192 parâmetros: todo byte de patch que o painel do FM-1 edita, mais os do shimmer, mais **Max Voices**
+  (1–32, padrão 16). Todos automatizáveis e salvos no projeto. O patch inteiro (inclusive o nome e os bytes
+  que nenhum controle edita) vai junto no estado do projeto.
+- Seis páginas na tela (OSC, FILTER, ENV, LFO, FX, ARP), com os Q-Links em linhas de quatro.
+- Tempo do arpejador e dos LFOs sincronizados seguem o BPM do MPC.
+
+Ainda não tem: páginas para todos os 192 parâmetros (os outros estão salvos e automatizáveis, mas fora da tela),
+nomes de valor bonitos (os valores aparecem como o byte cru, 0–127 ou −64..+63), troca de patch por Program
+Change MIDI, proteção de CPU automática, importação de `.syx`.
+
+## Compilar
+
+Precisa de Python 3. O `zig` é instalado pelo SDK na primeira vez (ou `ZIG=/caminho/do/zig`).
+
+```sh
+python3 platform/mpc/build.py
+```
+
+Sai em `platform/mpc/InfeKt/build/InfeKt - VST - InfeKt/`. O `build.py` daqui só embrulha o
+`third_party/mpc-plugin-sdk/tools/build.py`: compila o motor em C com o mesmo compilador e alvo e linka no
+plugin. As tabelas (`src/infekt_tables.h`) e as páginas (`ui.json`) são geradas por `tools/gen_tables.py`
+a partir de `tools/params.json` (o painel do FM-1) e dos `.syx` de fábrica.
+
+Testar no computador, sem MPC:
+
+```sh
+H=third_party/mpc-plugin-sdk/.sdk-tools/host_sim
+L=platform/mpc/InfeKt/build/native/infekt.so
+$H $L test --notes 48,55,60,64 --seconds 3 --playing
+$H $L render --out teste.wav --program 0
+```
+
+## Instalar no MPC Key 61
+
+1. MPC OS 3.10.1+. **Menu > Preferences > Enhancements (Beta)**: ligue **Enable Enhancements** e
+   **External Plugin Support**. Espere uns segundos antes de reiniciar.
+2. Num pendrive ou cartão SD, crie na raiz uma pasta chamada exatamente `VST2 Plugins`.
+3. Copie a pasta `InfeKt - VST - InfeKt` inteira para dentro dela.
+4. No MPC, o InfeKt aparece no navegador em **External Plugins**. No pendrive/SD não precisa reiniciar;
+   no drive interno, sim.
+
+## CPU
+
+O motor foi feito para um chip de 360 MHz, mas o InfeKt roda o motor inteiro por instância (vozes, efeitos,
+reverb). No `host_sim` num desktop, um acorde de 4 notas custa em média 1,1% do tempo real nos 256 patches de
+fábrica, e 5,2% no pior (B122). O MPC de 32 bits é bem mais lento: **meça no aparelho** (modo Developer >
+Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe **Max Voices** (página ENV).
+
+## Licenças
+
+- `engine/`: GPL-3.0-only (J0KERPACK). `platform/mpc/`: GPL-3.0-only.
+- `third_party/mpc-plugin-sdk/`: MIT (inMusic).
+- Bancos de fábrica: obras separadas, redistribuídas com permissão dos autores para o InfeKt-FM1 e o plugin
+  InfeKt-FM1 (`InfeKt/factory/CREDITS.txt`). **Antes de publicar este port, confirme com os autores que a
+  permissão cobre a versão MPC.**
+- "MPC" e "Akai Professional" são marcas da inMusic. "Virus" e "Access" são marcas da Access Music; este
+  plugin não usa ROM nem código do Virus.

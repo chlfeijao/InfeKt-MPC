@@ -1,0 +1,454 @@
+{
+  "kit": "mpc-red",
+  "qlinkGroups": "rows",
+  "pages": [
+    {
+      "name": "OSC",
+      "controls": [
+        {
+          "param": "Osc1 Shape",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc1 Wave",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc1 Semi",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Osc1 Keyflw",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Osc2 Shape",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc2 Wave",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc2 Semi",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Osc2 Detune",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc Sync",
+          "widget": "knob"
+        },
+        {
+          "param": "FM Amount",
+          "widget": "knob"
+        },
+        {
+          "param": "FM Mode",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc3 Mode",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Osc Balance",
+          "widget": "knob"
+        },
+        {
+          "param": "Sub Volume",
+          "widget": "knob"
+        },
+        {
+          "param": "Osc Volume",
+          "widget": "knob"
+        },
+        {
+          "param": "Noise Volume",
+          "widget": "knob"
+        }
+      ]
+    },
+    {
+      "name": "FILTER",
+      "controls": [
+        {
+          "param": "Cutoff",
+          "widget": "knob"
+        },
+        {
+          "param": "Resonance",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Env Amt",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Keyflw",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Cutoff 2",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Resonance 2",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt2 Env Amt",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt2 Keyflw",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Filt1 Mode",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Filt2 Mode",
+          "widget": "switch"
+        },
+        {
+          "param": "Routing",
+          "widget": "switch"
+        },
+        {
+          "param": "Filt Balance",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Satur Type",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Ring Mod",
+          "widget": "knob"
+        },
+        {
+          "param": "Noise Colour",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Cutoff Link",
+          "widget": "switch"
+        }
+      ]
+    },
+    {
+      "name": "ENV",
+      "controls": [
+        {
+          "param": "Amp Attack",
+          "widget": "knob"
+        },
+        {
+          "param": "Amp Decay",
+          "widget": "knob"
+        },
+        {
+          "param": "Amp Sustain",
+          "widget": "knob"
+        },
+        {
+          "param": "Amp Release",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Attack",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Decay",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Sustain",
+          "widget": "knob"
+        },
+        {
+          "param": "Filt Release",
+          "widget": "knob"
+        },
+        {
+          "param": "Unison",
+          "widget": "knob"
+        },
+        {
+          "param": "Uni Detune",
+          "widget": "knob"
+        },
+        {
+          "param": "Uni Spread",
+          "widget": "knob"
+        },
+        {
+          "param": "Uni LFO Phase",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Key Mode",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Portamento",
+          "widget": "knob"
+        },
+        {
+          "param": "Max Voices",
+          "widget": "knob"
+        },
+        {
+          "param": "Patch Volume",
+          "widget": "knob"
+        }
+      ]
+    },
+    {
+      "name": "LFO",
+      "controls": [
+        {
+          "param": "LFO1 Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "LFO1 Shape",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO1 Amount",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "LFO1 Dest",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO2 Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "LFO2 Shape",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO2 Amount",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "LFO2 Dest",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO3 Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "LFO3 Shape",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "LFO3 Amount",
+          "widget": "knob"
+        },
+        {
+          "param": "LFO3 Dest",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Mx1 Source",
+          "widget": "knob"
+        },
+        {
+          "param": "Mx1 Dest",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Mx1 Amount",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        "empty"
+      ]
+    },
+    {
+      "name": "FX",
+      "controls": [
+        {
+          "param": "FX Mode",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "FX Send",
+          "widget": "knob"
+        },
+        {
+          "param": "Delay Time",
+          "widget": "knob"
+        },
+        {
+          "param": "Delay Feedbk",
+          "widget": "knob"
+        },
+        {
+          "param": "Chorus Mix",
+          "widget": "knob"
+        },
+        {
+          "param": "Chorus Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "Chorus Depth",
+          "widget": "knob"
+        },
+        {
+          "param": "Chorus Feedbk",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Dist Type",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Dist Intens",
+          "widget": "knob"
+        },
+        {
+          "param": "Boost",
+          "widget": "knob"
+        },
+        {
+          "param": "Boost Tune",
+          "widget": "knob"
+        },
+        {
+          "param": "Shim Amount",
+          "widget": "knob"
+        },
+        {
+          "param": "Shim Layers",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Shim Mod",
+          "widget": "knob"
+        },
+        {
+          "param": "Shim Tone",
+          "widget": "knob"
+        }
+      ]
+    },
+    {
+      "name": "ARP",
+      "controls": [
+        {
+          "param": "Arp Mode",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Arp Pattern",
+          "widget": "knob"
+        },
+        {
+          "param": "Arp Octaves",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Arp Clock",
+          "widget": "knob",
+          "overlay": "menu"
+        },
+        {
+          "param": "Note Length",
+          "widget": "knob"
+        },
+        {
+          "param": "Swing",
+          "widget": "knob"
+        },
+        {
+          "param": "Arp Hold",
+          "widget": "switch"
+        },
+        {
+          "param": "Tempo",
+          "widget": "knob"
+        },
+        {
+          "param": "Phaser Mix",
+          "widget": "knob"
+        },
+        {
+          "param": "Phaser Rate",
+          "widget": "knob"
+        },
+        {
+          "param": "Phaser Depth",
+          "widget": "knob"
+        },
+        {
+          "param": "Phaser Feedbk",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "Dry Level",
+          "widget": "knob"
+        },
+        {
+          "param": "Reverb Decay",
+          "widget": "knob"
+        },
+        {
+          "param": "Pan",
+          "widget": "knob",
+          "polarity": "bipolar"
+        },
+        {
+          "param": "FX Colour",
+          "widget": "knob",
+          "polarity": "bipolar"
+        }
+      ]
+    }
+  ],
+  "style": {
+    "background": "ff1e1d1e",
+    "accent": "ffd31145"
+  }
+}
