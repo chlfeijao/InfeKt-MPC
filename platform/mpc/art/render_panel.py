@@ -274,20 +274,26 @@ def chassis():
     return img, d
 
 
-def header(img, d, patch="A001 j0kr waves", info=("SINGLE", "Cutoff", "93")):
-    logo(d, 52, 30)
-    # header LCD: the live patch name and the touched parameter
-    lcd(img, d, 790, 12, 420, 40, [
-        (8, 12, info[0], 13, "bold", True),
-        (80, 12, info[1] + "  " + info[2], 14, "semi", False),
-        (8, 30, patch, 18, "bold", False),
-    ])
-    draw_text(d, (330, 30), "VIRTUAL ANALOGUE  ·  INFEKT-FM1 ENGINE", font("semi", 13), (150, 150, 156), anchor="lm")
+# Header: the logo on the left, the big backlit LCD on the right (patch name + what is being edited).
+LCD_X, LCD_Y, LCD_W, LCD_H = 560, 14, 660, 54
 
 
-SEC_W, SEC_H = 586, 262
+def header(img, d, patch="A001 j0kr waves", info=("SINGLE", "Cutoff", "93"), live=False):
+    """live=True: draw only the static parts (the MPC draws the patch name over the glass)."""
+    logo(d, 52, 34)
+    draw_text(d, (54, 64), "VIRTUAL ANALOGUE  ·  INFEKT-FM1 ENGINE", font("semi", 12), (150, 150, 156), anchor="lm")
+    lines = [(10, 13, info[0], 14, "bold", True)]
+    if info[1]:
+        lines.append((24 + d.textlength(info[0], font=font("bold", 14)) / SS, 13, info[1] + ("  " + info[2] if info[2] else ""),
+                      15, "semi", False))
+    if not live:
+        lines.append((10, 37, patch, 24, "bold", False))
+    lcd(img, d, LCD_X, LCD_Y, LCD_W, LCD_H, lines)
+
+
+SEC_W, SEC_H = 586, 256
 COLX = (48, 646)
-ROWY = (88, 358)
+ROWY = (96, 362)
 
 
 def section(img, d, col, row, title, knobs, buttons=None, leds=None, select=None):

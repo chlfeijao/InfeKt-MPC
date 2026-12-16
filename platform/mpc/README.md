@@ -2,7 +2,7 @@
 
 O motor do InfeKt-FM1 como plugin de instrumento para MPCs standalone com **MPC OS 3.10.1 ou mais novo**,
 pelo **MPC Plugin SDK 1.2** da Akai. Um mesmo pacote roda nos MPCs de 32 bits (Live, Live II, One, One+, X,
-X SE, **Key 61**, Key 37, Force: `infekt-arm32.so`) e nos de 64 bits (Live III, XL: `infekt-arm64.so`).
+X SE, **Key 61**, Key 37, Force: `infekted-ti-arm32.so`) e nos de 64 bits (Live III, XL: `infekted-ti-arm64.so`).
 
 Status: **fase 1, não testado em hardware ainda.** Passa no validador e no `host_sim` do SDK.
 
@@ -28,7 +28,7 @@ Precisa de Python 3. O `zig` é instalado pelo SDK na primeira vez (ou `ZIG=/cam
 python3 platform/mpc/build.py
 ```
 
-Sai em `platform/mpc/InfeKt/build/InfeKt - VST - InfeKt/`. O `build.py` daqui só embrulha o
+Sai em `platform/mpc/InfeKt/build/InfeKt - VST - Infekted TI/`. O `build.py` daqui só embrulha o
 `third_party/mpc-plugin-sdk/tools/build.py`: compila o motor em C com o mesmo compilador e alvo e linka no
 plugin. As tabelas (`src/infekt_tables.h`) e as páginas (`ui.json`) são geradas por `tools/gen_tables.py`
 a partir de `tools/params.json` (o painel do FM-1) e dos `.syx` de fábrica.
@@ -47,7 +47,7 @@ $H $L render --out teste.wav --program 0
 1. MPC OS 3.10.1+. **Menu > Preferences > Enhancements (Beta)**: ligue **Enable Enhancements** e
    **External Plugin Support**. Espere uns segundos antes de reiniciar.
 2. Num pendrive ou cartão SD, crie na raiz uma pasta chamada exatamente `VST2 Plugins`.
-3. Copie a pasta `InfeKt - VST - InfeKt` inteira para dentro dela.
+3. Copie a pasta `InfeKt - VST - Infekted TI` inteira para dentro dela.
 4. No MPC, o InfeKt aparece no navegador em **External Plugins**. No pendrive/SD não precisa reiniciar;
    no drive interno, sim.
 
@@ -63,7 +63,20 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
 - `engine/`: GPL-3.0-only (J0KERPACK). `platform/mpc/`: GPL-3.0-only.
 - `third_party/mpc-plugin-sdk/`: MIT (inMusic).
 - Bancos de fábrica: obras separadas, redistribuídas com permissão dos autores para o InfeKt-FM1 e o plugin
-  InfeKt-FM1 (`InfeKt/factory/CREDITS.txt`). **Antes de publicar este port, confirme com os autores que a
+  InfeKt-FM1 (`InfeKt/Content/Syx/CREDITS.txt`). **Antes de publicar este port, confirme com os autores que a
   permissão cobre a versão MPC.**
 - "MPC" e "Akai Professional" são marcas da inMusic. "Virus" e "Access" são marcas da Access Music; este
   plugin não usa ROM nem código do Virus.
+
+## Infekted TI (painel próprio e navegador de .syx)
+
+- O painel é desenhado por nós (`art/render_panel.py`) e montado em `InfeKt/skins/` por
+  `python3 platform/mpc/art/gen_skin.py` (rode antes do `build.py` quando mudar o visual; o `build.py`
+  copia `skins/` sem gerar nada). Pré-visualização: `tools/preview_ui.py platform/mpc/InfeKt`.
+- 5 teclas de função: OSC/MIX (OSC 1-3), FILT/ENV, MOD/ARP (LFO 1-3, MTX A, MTX B, ARP), EFFECTS
+  (FX 1, FX 2, SHIMMER) e BROWSER. Os LEDs no título da primeira seção trocam a sub-página.
+- Cada seção é uma fileira de Q-Links (Bank Direction RowTopDown): no Key 61, tocar um knob leva a
+  seção dele para os 4 Q-Links.
+- BROWSER: lista a pasta `Content/Syx` do plugin (bancos de fábrica) e cada volume em `/media`, `/mnt` e
+  `/run/media`; procura `.syx` em até 5 níveis de pasta (máx. 1024 arquivos). Girar PATCH carrega o
+  patch na hora; LOAD recarrega; RESCAN relê os drives. Tudo roda numa thread própria, nunca no áudio.

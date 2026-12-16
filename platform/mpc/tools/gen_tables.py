@@ -4,7 +4,7 @@
 
 Inputs:
   platform/mpc/tools/params.json        the FM-1 panel's parameter rows (upstream ui.c, 1.26)
-  platform/mpc/InfeKt/factory/*.syx     factory banks A and B (see factory/CREDITS.txt)
+  platform/mpc/InfeKt/Content/Syx/*.syx factory banks A and B (see Content/Syx/CREDITS.txt; shipped for the browser)
 
 Outputs:
   platform/mpc/InfeKt/src/infekt_tables.h   parameter table, choice lists, factory patches
@@ -77,7 +77,7 @@ def patch_name(p):
 def main():
     meta = json.load(open(os.path.join(HERE, "params.json")))
     enums = meta["enums"]
-    banks = [(letter, load_bank(os.path.join(PLUG, "factory", fn))) for letter, fn in BANKS]
+    banks = [(letter, load_bank(os.path.join(PLUG, "Content", "Syx", fn))) for letter, fn in BANKS]
     patches = [(letter, i, p, ext) for letter, bank in banks for i, (p, ext) in enumerate(bank)]
 
     # --- the parameters: one per distinct patch byte / shimmer value, in panel order -----
