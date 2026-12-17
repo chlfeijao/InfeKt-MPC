@@ -13,7 +13,9 @@
 //     engine plays; pages C+D (TI-only: wavetable / hypersaw / grain oscillator models, TI effects,
 //     extra matrix destinations) have no equivalent and are dropped. TI patches from OS "D2" on keep
 //     the arpeggiator mode in page B 15 instead of B 1: it is moved back. The version byte becomes
-//     C's (7), so the engine reads the patch with the classic rules.
+//     C's (7), so the engine reads the patch with the classic rules. Real TI banks also hold singles of
+//     other lengths (518..536 bytes seen in a Virus Control bank); like the TI itself, the first 256
+//     data bytes are taken from any single dump at least 267 bytes long.
 //   * the same frames inside a Standard MIDI File (.mid, as Virus Control saves banks): a sysex event
 //     there is F0 <length as a variable-length number> <data ... F7>; the length is skipped.
 //   * or a raw file of 256-byte patches (no F0), up to 128 of them.
@@ -87,9 +89,13 @@ constexpr uint8_t kVersionD2 = 0x0C;
 inline void singleFromFrame(const std::vector<uint8_t>& f, uint8_t* patch)
 {
     std::memcpy(patch, &f[9], kPatchBytes);
-    if (f.size() == 524)
+    if (f.size() != 267)   // a TI-family single (524 bytes; files from Virus Control also hold 518..536)
     {
         if (patch[0] >= kVersionD2) patch[128 + 1] = patch[128 + 15];   // arp mode: TI page B 15 -> B 1
+        // filter 1 mode: the TI's analog modes are 1, 2, 3 and 4 poles (4..7); the engine has 2 and 4 poles
+        // (5, 7) and reads 4 as mute and 6 as bypass, so 1 pole -> 2 poles and 3 poles -> 4 poles
+        if (patch[51] == 4) patch[51] = 5;
+        else if (patch[51] == 6) patch[51] = 7;
         patch[0] = kVersionC;
     }
 }
@@ -208,7 +214,7 @@ inline std::vector<Slot> parse(const std::vector<uint8_t>& data)
         bool active = false;
         auto frameDone = [&](size_t endOffset) {
             (void)endOffset;
-            if ((f.size() == 267 || f.size() == 524) && f[1] == 0x00 && f[2] == 0x20 && f[3] == 0x33 && f[4] == 0x01 &&
+            if (f.size() >= 267 && f.size() <= 1024 && f[1] == 0x00 && f[2] == 0x20 && f[3] == 0x33 && f[4] == 0x01 &&
                 f[6] == 0x10)
             {
                 Slot s;
