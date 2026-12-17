@@ -43,6 +43,7 @@ NAME, MAXV, CUR, PAGE, LETTER, DRIVE, ENTER, BACK, RESCAN, HILITE = range(192, 2
 ROW0, ICON0 = 202, 210
 PATH, STATUS = 218, 219
 IMPORT = 220
+FAV, FAVTEXT = 221, 222
 NROWS = 8
 
 
@@ -79,6 +80,7 @@ def load_params():
     params += [P(ICON0 + r, "Icon %d" % (r + 1), 0, 5, 0, None) for r in range(NROWS)]
     params += [P(PATH, "Path", 0, 1023, 0, None), P(STATUS, "Status", 0, 1023, 0, None)]
     params += [P(IMPORT, "Import", 0, 1, 0, None)]
+    params += [P(FAV, "Favorite", 0, 1, 0, None), P(FAVTEXT, "Fav Status", 0, 1023, 0, None)]
     assert [p.index for p in params] == list(range(len(params)))
     return params
 
@@ -389,6 +391,7 @@ def render_icons():
 def render_background(sub):
     img, d = rp.chassis()
     rp.header(img, d, info=sub["lcd"] + ("",), live=True)
+    draw_fav(img, d)
     if sub.get("browser"):
         draw_browser(img, d)
     else:
@@ -422,6 +425,44 @@ def render_key():
     d = ImageDraw.Draw(c)
     rp.button(c, d, 6, 6, 76, 44, None, None)
     return c.resize((76 + 12, 44 + 12), Image.LANCZOS)
+
+
+# ---- the FAV key on the header (every page): stores the sound in the next free favorite position ------
+FAV_X, FAV_Y, FAV_W, FAV_H = 474, 14, 64, 36
+FAVTXT_X, FAVTXT_W = 296, 168
+
+
+def heart(d, cx, cy, r, fill):
+    pts = []
+    import math
+    for k in range(64):
+        t = 2 * math.pi * k / 64
+        x = 16 * math.sin(t) ** 3
+        y = 13 * math.cos(t) - 5 * math.cos(2 * t) - 2 * math.cos(3 * t) - math.cos(4 * t)
+        pts.append((cx + x * r / 17, cy - y * r / 17))
+    d.polygon(pts, fill=fill)
+
+
+def render_fav_key():
+    c = Image.new("RGBA", (rp.S(FAV_W + 12), rp.S(FAV_H + 12)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c)
+    rp.button(c, d, 6, 6, FAV_W, FAV_H, None, None)
+    heart(d, rp.S(6 + FAV_W / 2), rp.S(6 + FAV_H / 2 + 1), rp.S(11), rp.RED + (255,))
+    return c.resize((FAV_W + 12, FAV_H + 12), Image.LANCZOS)
+
+
+def draw_fav(img, d):
+    img.alpha_composite(render_fav_key().resize((rp.S(FAV_W + 12), rp.S(FAV_H + 12)), Image.LANCZOS),
+                        (rp.S(FAV_X - 6), rp.S(FAV_Y - 6)))
+    rp.draw_text(d, (FAV_X + FAV_W / 2, FAV_Y + FAV_H + 13), "FAV", rp.font("bold", 14), rp.WHITE)
+
+
+def fav_children():
+    return [button_entry("fav key", PARAMS[FAV], 1, 1, FAV_X - 6, FAV_Y - 6, "fav_key.png", "fav_key.png",
+                         FAV_W + 12, FAV_H + 12),
+            hit_entry("fav tap", PARAMS[FAV], 1, 1, FAV_X - 12, FAV_Y - 10, FAV_W + 24, FAV_H + 34),
+            live_label("fav status", PARAMS[FAVTEXT], FAVTXT_X, FAV_Y, FAVTXT_W, FAV_H, VALUE_RED, 17.0, "Bold",
+                       "right verticallyCentred")]
 
 
 def render_led(on):
@@ -481,6 +522,7 @@ def tab_children(sub, bg):
                 "0 0 1280 628", "No", "Show", "Always")]
     # the patch name on the header LCD
     ch.append(live_label("patch name", PARAMS[NAME], rp.LCD_X + 8, rp.LCD_Y + 24, rp.LCD_W - 16, 28, INK, 26.0))
+    ch += fav_children()
     qrects, qmap = [], {}
     if sub.get("browser"):
         return browser_children(ch)
@@ -594,6 +636,7 @@ def build(out_dir, preview_dir=None):
     render_led(False).save(os.path.join(out_dir, "led_off.png"))
     render_hit().save(os.path.join(out_dir, "hit_area.png"))
     render_key().save(os.path.join(out_dir, "key.png"))
+    render_fav_key().save(os.path.join(out_dir, "fav_key.png"))
     render_highlight().save(os.path.join(out_dir, "list_select.png"))
     render_icons().save(os.path.join(out_dir, "list_icons.png"))
 

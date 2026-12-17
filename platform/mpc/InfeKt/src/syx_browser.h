@@ -53,6 +53,7 @@ struct Slot
     std::string name;             // "001 Name"
     uint8_t patch[kPatchBytes];
     uint8_t ext[kExtBytes];
+    int prog = -1;                // the program number in the dump (-1: a raw file)
 };
 
 struct Drive
@@ -221,6 +222,7 @@ inline std::vector<Slot> parse(const std::vector<uint8_t>& data)
                 singleFromFrame(f, s.patch);
                 std::memcpy(s.ext, kExtDefaults, kExtBytes);
                 s.name = std::to_string(((unsigned)f[7] << 8) | f[8]);   // key, replaced below
+                s.prog = f[8];
                 slots.push_back(s);
             }
             else if (f.size() >= 10 && f[1] == 0x7D && f[2] == 0x49 && f[3] == 0x58 && f[4] >= 1)

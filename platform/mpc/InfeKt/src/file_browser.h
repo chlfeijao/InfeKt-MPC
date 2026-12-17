@@ -2,7 +2,8 @@
 //
 // Infekted TI: the patch browser's model, a small file manager in the style of Windows Explorer.
 //
-//   DRIVES                      USER BANKS (once a bank was imported), the plugin's own banks
+//   DRIVES                      FAVORITES (128 positions, once the data folder exists), USER BANKS
+//                               (once a bank was imported), the plugin's own banks
 //                               (INFEKTED) and every volume the MPC mounted
 //     <drive>/<folders...>      ".." first, then the sub-folders, then the .syx files
 //       <file>.syx              ".." first, then the file's patches ("001 Name")
@@ -67,11 +68,14 @@ public:
         drives_ = findDrives(contentSyx_);
         dataRoot_ = findDataRoot(drives_, contentSyx_);
         userBanks_ = userBanksIn(dataRoot_);
+        favPath_ = favoritesPath(dataRoot_);
+        if (favMode_) loadFavRows();
         if (!userBanks_.empty()) drives_.insert(drives_.begin(), Drive{kUserBanksLabel, userBanks_});
         int found = -1;
         for (int d = 0; d < (int)drives_.size(); ++d)
             if (drives_[(size_t)d].path == here) { found = d; break; }
-        if (level_ != Level::Root)
+        if (favMode_ && dataRoot_.empty()) { favMode_ = false; level_ = Level::Root; }
+        else if (level_ != Level::Root && !favMode_)
         {
             if (found < 0) level_ = Level::Root;
             else driveIdx_ = found;
@@ -93,6 +97,7 @@ public:
             if (readAll(drivePath() + "/" + join(dir_, file), bytes)) slots = parse(bytes);
         }
         else return note_ = "Select a .syx file to import";
+        if (favMode_) return note_ = "Favorites are saved already";
         if (drives_[(size_t)driveIdx_].label == kUserBanksLabel) return note_ = "Already a user bank";
         if (slots.empty()) return note_ = "No patches in this file";
 
@@ -131,6 +136,42 @@ public:
         return note_ = buf;
     }
 
+    // the ♥ key: store the sound (with its edits) in the first free favorite position
+    std::string storeFavorite(const uint8_t* patch, const uint8_t* ext)
+    {
+        std::string err;
+        if (dataRoot_.empty())
+        {
+            const std::string drive = chooseDataDrive(drives_, contentSyx_, std::string());
+            if (drive.empty()) return "FAV: no drive to write to";
+            const std::string root = drive + "/" + kDataFolder;
+            if (!makeDir(root, err)) return fitMiddle("FAV FAILED: " + err);
+            rescan();
+            if (dataRoot_.empty()) return "FAV: data folder not found";
+        }
+        Favorites fav;
+        loadFavorites(favPath_, fav);
+        char buf[64];
+        const int had = fav.find(patch, ext);
+        if (had >= 0)
+        {
+            std::snprintf(buf, sizeof buf, "ALREADY IN FAV %03d", had + 1);
+            return buf;
+        }
+        const int at = fav.firstFree();
+        if (at < 0) return "FAVORITES FULL (128)";
+        std::memcpy(fav.slot[at].patch, patch, kPatchBytes);
+        std::memcpy(fav.slot[at].ext, ext, kExtBytes);
+        fav.used[at] = true;
+        const size_t k = favPath_.rfind('/');
+        err = writeFileAtomic(favPath_.substr(0, k), favPath_.substr(k + 1), encodeFavorites(fav));
+        if (!err.empty()) return fitMiddle("FAV FAILED: " + err);
+        if (level_ == Level::Root) reopen(currentName());   // FAVORITES appears in the list
+        if (favMode_) { const int c = cursor_; loadFavRows(); reopen(""); setCursor(c); }
+        std::snprintf(buf, sizeof buf, "STORED IN FAV %03d", at + 1);
+        return buf;
+    }
+
     const std::string& lastImported() const { return lastImported_; }
     void clearNote() { note_.clear(); }
 
@@ -146,6 +187,7 @@ public:
             case Icon::Folder: dir_ = join(dir_, it.name); reopen(""); return nullptr;
             case Icon::File:
             {
+                if (level_ == Level::Root) { openFavorites(); return nullptr; }
                 file_ = it.name;
                 std::vector<uint8_t> bytes;
                 slots_.clear();
@@ -162,7 +204,8 @@ public:
     void back()
     {
         std::string from;
-        if (level_ == Level::File) { from = file_; level_ = Level::Folder; slots_.clear(); }
+        if (level_ == Level::File && favMode_) { from = kFavoritesLabel; level_ = Level::Root; favMode_ = false; slots_.clear(); }
+        else if (level_ == Level::File) { from = file_; level_ = Level::Folder; slots_.clear(); }
         else if (level_ == Level::Folder && !dir_.empty())
         {
             const size_t k = dir_.rfind('/');
@@ -220,6 +263,7 @@ public:
             if (i == cursor_) v.highlight = r;
         }
         if (level_ == Level::Root) v.path = "DRIVES";
+        else if (favMode_) v.path = kFavoritesLabel;
         else
         {
             v.path = drives_.empty() ? std::string("?") : drives_[(size_t)driveIdx_].label;
@@ -228,10 +272,12 @@ public:
         }
         v.path = fitEnd(v.path);
         char buf[64];
-        const int shown = (int)items_.size() - (hasUp() ? 1 : 0);
-        const char* what = level_ == Level::Root ? "drives" : level_ == Level::File ? "patches" : "items";
+        int shown = (int)items_.size() - (hasUp() ? 1 : 0);
+        if (favMode_) { shown = 0; for (const Slot& r : slots_) shown += r.prog >= 0 ? 1 : 0; }
+        if (level_ == Level::Root) shown = (int)drives_.size();
+        const char* what = level_ == Level::Root ? "drives" : favMode_ ? "favorites" : level_ == Level::File ? "patches" : "items";
         if (items_.empty()) std::snprintf(buf, sizeof buf, "No drives: press RESCAN");
-        else if (shown == 0) std::snprintf(buf, sizeof buf, "Empty folder");
+        else if (shown == 0 && !favMode_) std::snprintf(buf, sizeof buf, "Empty folder");
         else std::snprintf(buf, sizeof buf, "%d/%d  %d %s", cursor_ + 1, (int)items_.size(), shown, what);
         v.status = note_.empty() ? std::string(buf) : note_;
         return v;
@@ -283,6 +329,7 @@ private:
         items_.clear();
         if (level_ == Level::Root)
         {
+            if (!dataRoot_.empty()) items_.push_back({Icon::File, kFavoritesLabel, kFavoritesLabel, -1});
             for (int d = 0; d < (int)drives_.size() && d < kMaxCursor; ++d)
                 items_.push_back({Icon::Drive, drives_[(size_t)d].label, drives_[(size_t)d].label, d});
         }
@@ -300,7 +347,8 @@ private:
         {
             items_.push_back({Icon::Up, "..", "..", 0});
             for (int i = 0; i < (int)slots_.size() && (int)items_.size() < kMaxCursor; ++i)
-                items_.push_back({Icon::Patch, slots_[(size_t)i].name, slots_[(size_t)i].name, i});
+                items_.push_back({favMode_ && slots_[(size_t)i].prog < 0 ? Icon::None : Icon::Patch,
+                                  slots_[(size_t)i].name, slots_[(size_t)i].name, i});
         }
         cursor_ = hasUp() && items_.size() > 1 ? 1 : 0;   // the first real item, as Explorer does
         if (!select.empty())
@@ -311,7 +359,23 @@ private:
     }
 
     std::string contentSyx_;
-    std::string dataRoot_, userBanks_, note_, lastImported_;
+    std::string dataRoot_, userBanks_, favPath_, note_, lastImported_;
+    bool favMode_ = false;
+
+    void loadFavRows()
+    {
+        Favorites fav;
+        loadFavorites(favPath_, fav);
+        slots_ = favoriteRows(fav);
+    }
+    void openFavorites()
+    {
+        loadFavRows();
+        file_ = kFavoritesLabel;
+        favMode_ = true;
+        level_ = Level::File;
+        reopen("");
+    }
     std::vector<Drive> drives_;
     Level level_ = Level::Root;
     int driveIdx_ = 0;

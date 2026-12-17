@@ -91,3 +91,8 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   InfeKt quando houver; patches de Virus TI ficam como o motor os toca (páginas A/B), o original não é
   tocado. Gravação atômica (arquivo temporário oculto, fsync, leitura de conferência, rename). Os bancos
   importados aparecem na raiz como o drive "USER BANKS". Importar de novo o mesmo banco não duplica.
+- FAV (0.5.0): a tecla ♥ no cabeçalho de todas as páginas guarda o som como está tocando (com as
+  edições) na primeira posição livre de `<SSD>/INFECTED TI FAV/FAVORITES.syx` (128 posições; programa
+  N-1 = posição N; posição vazia = sem single no arquivo). O mesmo som duas vezes não duplica
+  ("ALREADY IN FAV 012"). A mensagem aparece ao lado da tecla por 4 s. No BROWSER, a raiz ganha
+  FAVORITES, que lista as 128 posições ("012 Nome" ou "012 ---").

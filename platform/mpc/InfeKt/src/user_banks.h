@@ -4,6 +4,8 @@
 //
 //   <drive>/INFECTED TI FAV/            the data folder (the name Carlos chose), at the root of a drive
 //   <drive>/INFECTED TI FAV/USER BANKS/ one .syx file per imported bank
+//   <drive>/INFECTED TI FAV/FAVORITES.syx  128 favorite positions (program number = position - 1;
+//                                       an empty position has no single in the file)
 //
 // Where: the first drive that already has the data folder; otherwise it is created on the drive the
 // imported file came from, or (for the plugin's own factory banks) on the first drive whose name has
@@ -40,6 +42,9 @@ namespace syx {
 constexpr const char* kDataFolder = "INFECTED TI FAV";
 constexpr const char* kUserBanksFolder = "USER BANKS";
 constexpr const char* kUserBanksLabel = "USER BANKS";
+constexpr const char* kFavoritesFile = "FAVORITES.syx";
+constexpr const char* kFavoritesLabel = "FAVORITES";
+constexpr int kFavSlots = 128;
 
 inline bool sameNoCase(const std::string& a, const std::string& b)
 {
@@ -212,6 +217,75 @@ inline std::string writeFileAtomic(const std::string& dir, const std::string& na
         return e;
     }
     return std::string();
+}
+
+// ---- favorites: 128 positions, each a copy of a sound (with its edits) --------------------------------
+struct Favorites
+{
+    Slot slot[kFavSlots];
+    bool used[kFavSlots] = {};
+
+    int count() const { int n = 0; for (bool u : used) n += u ? 1 : 0; return n; }
+    int firstFree() const { for (int i = 0; i < kFavSlots; ++i) if (!used[i]) return i; return -1; }
+    int find(const uint8_t* patch, const uint8_t* ext) const
+    {
+        for (int i = 0; i < kFavSlots; ++i)
+            if (used[i] && std::memcmp(slot[i].patch, patch, kPatchBytes) == 0 &&
+                std::memcmp(slot[i].ext, ext, kExtBytes) == 0) return i;
+        return -1;
+    }
+};
+
+inline std::string favoritesPath(const std::string& dataRoot)
+{
+    if (dataRoot.empty()) return std::string();
+    for (const std::string& n : listDir(dataRoot))
+        if (sameNoCase(n, kFavoritesFile)) return dataRoot + "/" + n;
+    return dataRoot + "/" + kFavoritesFile;
+}
+
+// Reads the favorites (a missing file is 128 empty positions). Singles are placed by program number;
+// a file from elsewhere with no usable numbers fills the positions in order.
+inline void loadFavorites(const std::string& path, Favorites& fav)
+{
+    fav = Favorites();
+    std::vector<uint8_t> bytes;
+    if (path.empty() || !readAll(path, bytes)) return;
+    const std::vector<Slot> slots = parse(bytes);
+    for (const Slot& s : slots)
+    {
+        int at = s.prog >= 0 && s.prog < kFavSlots && !fav.used[s.prog] ? s.prog : fav.firstFree();
+        if (at < 0) break;
+        fav.slot[at] = s;
+        fav.used[at] = true;
+    }
+}
+
+inline std::vector<uint8_t> encodeFavorites(const Favorites& fav)
+{
+    std::vector<uint8_t> out;
+    for (int i = 0; i < kFavSlots; ++i)
+    {
+        if (!fav.used[i]) continue;
+        appendSingle(out, i, fav.slot[i].patch);
+        appendExt(out, i, fav.slot[i].ext);
+    }
+    return out;
+}
+
+// The favorites as list rows: "012 Name" or "012 ---" for an empty position.
+inline std::vector<Slot> favoriteRows(const Favorites& fav)
+{
+    std::vector<Slot> rows((size_t)kFavSlots);
+    for (int i = 0; i < kFavSlots; ++i)
+    {
+        Slot& r = rows[(size_t)i];
+        char num[16];
+        std::snprintf(num, sizeof num, "%03d ", i + 1);
+        if (fav.used[i]) { r = fav.slot[i]; r.name = std::string(num) + patchName(r.patch); r.prog = i; }
+        else { std::memset(r.patch, 0, kPatchBytes); std::memcpy(r.ext, kExtDefaults, kExtBytes); r.name = std::string(num) + "---"; r.prog = -1; }
+    }
+    return rows;
 }
 
 } // namespace syx

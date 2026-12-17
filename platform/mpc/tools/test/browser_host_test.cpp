@@ -35,12 +35,20 @@ int main(int,char**argv){
   ui(195,5/63.f); show("PAGE pot -> 6");
   ui(196,8/26.f); show("A-Z pot -> H");
   push(); ms(100); printf("LOADED: %s\n", disp(192).c_str());
+  ui(221,1.f); ms(300); printf("FAV: %s\n", disp(222).c_str());
+  ui(221,0.f); ms(300); printf("FAV again: %s\n", disp(222).c_str());
+  ui(10,0.3f); ms(100); ui(221,1.f); ms(300); printf("FAV after an edit: %s\n", disp(222).c_str());
   ui(220,1.f); ms(300); show("IMPORT (bank open)");
   ui(220,0.f); ms(300); show("IMPORT again (same bank)");
   ui(199,1.f); show("BACK");
   ui(197,0); show("DRIVE pot -> 1");
   push(); show("push (open USER BANKS)");
   push(); show("push (open the imported bank)");
+  ui(199,1.f); ui(199,0.f); show("BACK x2 (root)");
+  ui(194,0); show("wheel to top");
+  push(); show("push (open FAVORITES)");
+  ui(194,2/511.f); push(); ms(100); printf("LOADED: %s\n", disp(192).c_str());
+  ui(194,3/511.f); push(); ms(100); printf("empty position, still: %s\n", disp(192).c_str());
   stop=true; audio.join(); echoer.join();
   e->dispatcher(e,effMainsChanged,0,0,0,0); e->dispatcher(e,effClose,0,0,0,0); printf("closed\n");
 }
