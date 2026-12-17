@@ -25,6 +25,9 @@
 // state load. Only changes made on the screen or the Q-Links (delivered on the audio thread) browse;
 // a project or program load never opens a file. IMPORT copies the open bank (or the .syx file under
 // the cursor) into the user banks on the SSD (user_banks.h); they show up as the USER BANKS drive.
+// The FAV key (every page) stores the sound with its edits in one of 128 favorite positions. The
+// LIBRARIAN page (librarian.h) builds banks: a SOURCE list, a TARGET list and COPY / MOVE / SWAP /
+// DELETE / RENAME / NEW BANK / UNDO, each written to the disk at once.
 //
 // Blocks: the engine renders 128 frames at a time (SY_BLOCK), the MPC's default block. Other host
 // block sizes (32..512) go through a small output FIFO; at 128 nothing is buffered.
@@ -46,6 +49,7 @@
 
 #include "infekt_tables.h"
 #include "file_browser.h"
+#include "librarian.h"
 
 #include <pthread.h>
 
@@ -112,6 +116,21 @@ public:
         // 0.5.0: the ♥ key (on every page) and its message on the header
         favParam_    = addParam(mpc::boolParam("favStore", "Favorite", false));
         favTextParam_ = addParam(hidden(mpc::intParam("favText", "Fav Status", 0, kGenRange - 1, 0)));
+        // 0.6.0: the librarian (two lists: SOURCE on the left, TARGET on the right)
+        lCurParam_  = addParam(mpc::intParam("libLCursor", "Src Browse", 0, syx::kMaxCursor - 1, 0));
+        lPageParam_ = addParam(mpc::intParam("libLPage", "Src Page", 0, syx::kMaxCursor / syx::kRows - 1, 0));
+        rCurParam_  = addParam(mpc::intParam("libRCursor", "Tgt Browse", 0, syx::kMaxCursor - 1, 0));
+        rPageParam_ = addParam(mpc::intParam("libRPage", "Tgt Page", 0, syx::kMaxCursor / syx::kRows - 1, 0));
+        {
+            static const char* const ids[kLibBtnCount] = {"libLOpen", "libROpen", "libCopy", "libMove", "libSwap",
+                                                          "libDelete", "libRename", "libUndo", "libNew"};
+            static const char* const names[kLibBtnCount] = {"Src Open", "Tgt Open", "Copy", "Move", "Swap",
+                                                            "Delete", "Rename", "Undo", "New Bank"};
+            for (int k = 0; k < kLibBtnCount; ++k) libBtnParam_[k] = addParam(mpc::boolParam(ids[k], names[k], false));
+        }
+        addPaneParams(lPane_, "libL", "Src");
+        addPaneParams(rPane_, "libR", "Tgt");
+        libStatusParam_ = addParam(hidden(mpc::intParam("libStatus", "Lib Status", 0, kGenRange - 1, 0)));
 
         // ---- the factory banks as programs ------------------------------------------------------
         for (int p = 0; p < kNumFactory; ++p)
@@ -242,6 +261,18 @@ public:
         else if (index == pageParam_) nav = kNavPage;
         else if (index == letterParam_) nav = kNavLetter;
         else if (index == driveParam_) nav = kNavDrive;
+        else if (index == lCurParam_) nav = kNavLCur;
+        else if (index == lPageParam_) nav = kNavLPage;
+        else if (index == rCurParam_) nav = kNavRCur;
+        else if (index == rPageParam_) nav = kNavRPage;
+        if (nav < 0)
+            for (int k = 0; k < kLibBtnCount; ++k)
+                if (index == libBtnParam_[k])
+                {
+                    libBtnCount_[k].fetch_add(1, std::memory_order_release);
+                    received_.fetch_add(1, std::memory_order_relaxed);
+                    return;
+                }
         if (nav >= 0)
         {
             navVal_[nav].store(v, std::memory_order_relaxed);
@@ -271,6 +302,21 @@ public:
             std::lock_guard<std::mutex> g(viewMutex_);
             out = favText_;
             return true;
+        }
+        if (index == libStatusParam_)
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            out = libStatus_;
+            return true;
+        }
+        for (Pane* pn : {&lPane_, &rPane_})
+        {
+            if (index == pn->path || (index >= pn->rows[0] && index <= pn->rows[syx::kRows - 1]))
+            {
+                std::lock_guard<std::mutex> g(viewMutex_);
+                out = index == pn->path ? pn->shown.path : pn->shown.rows[index - pn->rows[0]];
+                return true;
+            }
         }
         if (index == pathParam_ || index == statusParam_ || (index >= rowParam_[0] && index <= rowParam_[syx::kRows - 1]))
         {
@@ -451,7 +497,12 @@ private:
         workerTid_ = pthread_self();
         workerRunning_.store(true, std::memory_order_release);
         fb.rescan();
+        syx::FileBrowser lb((folder.empty() ? std::string("Content") : folder + "/Content") + "/Syx");
+        lb.rescan();
+        syx::Library lib;
+        lib.refresh(lb);
         unsigned seen[kNavCount], enters = 0, backs = 0, rescans = 0, imports = 0, favs = 0;
+        unsigned libSeen[kLibBtnCount] = {};
         auto favShownAt = std::chrono::steady_clock::now();
         bool favShown = false;
         auto sync = [&] {
@@ -461,17 +512,20 @@ private:
             rescans = rescanCount_.load(std::memory_order_acquire);
             imports = importCount_.load(std::memory_order_acquire);
             favs = favCount_.load(std::memory_order_acquire);
+            for (int k = 0; k < kLibBtnCount; ++k) libSeen[k] = libBtnCount_[k].load(std::memory_order_acquire);
         };
         sync();
         publish(fb, true);
+        publishLibrary(lb, lib, true);
         while (!quit_.load(std::memory_order_acquire))
         {
             if (resync_.exchange(false, std::memory_order_acq_rel)) sync();
-            bool changed = false;
+            bool changed = false, libChanged = false, filesChanged = false;
             const unsigned rs = rescanCount_.load(std::memory_order_acquire);
-            if (rs != rescans) { rescans = rs; fb.clearNote(); fb.rescan(); changed = true; }
+            if (rs != rescans) { rescans = rs; fb.clearNote(); fb.rescan(); changed = filesChanged = true; }
             // navigation first (drive, letter, page, cursor), then BACK, then OPEN: "turn, then push"
-            static const int order[kNavCount] = {kNavDrive, kNavLetter, kNavPage, kNavCursor};
+            static const int order[kNavCount] = {kNavDrive, kNavLetter, kNavPage, kNavCursor,
+                                                 kNavLPage, kNavLCur, kNavRPage, kNavRCur};
             for (int k : order)
             {
                 const unsigned q = navSeq_[k].load(std::memory_order_acquire);
@@ -479,6 +533,20 @@ private:
                 seen[k] = q;
                 const int v = navVal_[k].load(std::memory_order_relaxed);
                 if (v == lastPub_[k]) continue;          // the host echoing what the browser showed
+                if (k >= kNavLCur)
+                {
+                    lb.clearNote();
+                    if (!lib.renaming()) lib.clearNote();
+                    switch (k)
+                    {
+                        case kNavLCur:  lb.setCursor(v); break;
+                        case kNavLPage: lb.page(v); break;
+                        case kNavRCur:  lib.setCursor(v); break;
+                        case kNavRPage: lib.page(v); break;
+                    }
+                    libChanged = true;
+                    continue;
+                }
                 fb.clearNote();
                 switch (k)
                 {
@@ -505,7 +573,7 @@ private:
                 imports = im;                       // one import for a burst of presses
                 publishNote(fb, "Importing...");
                 fb.importBank();
-                changed = true;
+                changed = filesChanged = true;
             }
             // the ♥ key: store the sound as it sounds now (the parameters over the loaded patch)
             const unsigned fv = favCount_.load(std::memory_order_acquire);
@@ -521,13 +589,50 @@ private:
                 setFavText(fb.storeFavorite(patch, ext));
                 favShown = true;
                 favShownAt = std::chrono::steady_clock::now();
-                changed = true;                     // the FAVORITES list may have changed
+                changed = filesChanged = true;      // the FAVORITES list may have changed
+            }
+            // the librarian's pushes and keys, in the order of the list (opening first)
+            for (int k = 0; k < kLibBtnCount; ++k)
+            {
+                const unsigned c = libBtnCount_[k].load(std::memory_order_acquire);
+                const bool pushKey = k == kLibLOpen || k == kLibROpen || k == kLibRename || k == kLibDelete;
+                // pushes and the rename keys count every press; the others act once per burst
+                for (; libSeen[k] != c; ++libSeen[k])
+                {
+                    if (!pushKey) libSeen[k] = c - 1;
+                    if (k != kLibROpen || !lib.renaming()) lib.clearNote();
+                    lb.clearNote();
+                    const syx::Slot* sl = nullptr;
+                    switch (k)
+                    {
+                        case kLibLOpen:  sl = lb.enter(); break;
+                        case kLibROpen:  sl = lib.enter(lb); break;
+                        case kLibCopy:   lib.copy(lb, false); break;
+                        case kLibMove:   lib.copy(lb, true); break;
+                        case kLibSwap:   lib.swap(lb); break;
+                        case kLibDelete: lib.remove(lb); break;
+                        case kLibRename: lib.rename(lb); break;
+                        case kLibUndo:   lib.undo(lb); break;
+                        case kLibNew:    lib.newBank(lb); break;
+                    }
+                    if (sl) loadSlot(*sl);
+                    if (k >= kLibCopy) { fb.rescan(); fb.reloadOpen(); changed = true; }
+                    libChanged = true;
+                }
+            }
+            if (filesChanged)   // IMPORT and FAV write files the librarian shows
+            {
+                lb.rescan();
+                lb.reloadOpen();
+                lib.refresh(lb);
+                libChanged = true;
             }
             if (favShown && std::chrono::steady_clock::now() - favShownAt > std::chrono::seconds(4))
             {
                 setFavText("");
                 favShown = false;
             }
+            if (libChanged) publishLibrary(lb, lib, false);
             if (changed || received_.load(std::memory_order_relaxed) != shownReceived_) publish(fb, false);
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
@@ -539,6 +644,74 @@ private:
         if (getInt(i) == (int)plain) return;
         set(i, plain);
         notifyHostParameterChanged(i);
+    }
+
+    // ---- the librarian's two lists ---------------------------------------------------------------------
+    struct Pane
+    {
+        int hi = 0, path = 0;
+        int rows[syx::kRows] = {}, icons[syx::kRows] = {};
+        syx::View shown;
+    };
+
+    void addPaneParams(Pane& pn, const std::string& id, const std::string& name)
+    {
+        pn.hi = addParam(hidden(mpc::intParam((id + "Highlight").c_str(), (name + " Sel").c_str(), 0, syx::kRows, syx::kRows)));
+        for (int r = 0; r < syx::kRows; ++r)
+            pn.rows[r] = addParam(hidden(mpc::intParam((id + "Row" + std::to_string(r + 1)).c_str(),
+                                                       (name + " Row " + std::to_string(r + 1)).c_str(), 0, kGenRange - 1, 0)));
+        for (int r = 0; r < syx::kRows; ++r)
+            pn.icons[r] = addParam(hidden(mpc::intParam((id + "Icon" + std::to_string(r + 1)).c_str(),
+                                                        (name + " Icon " + std::to_string(r + 1)).c_str(), 0, 5, 0)));
+        pn.path = addParam(hidden(mpc::intParam((id + "Path").c_str(), (name + " Path").c_str(), 0, kGenRange - 1, 0)));
+    }
+
+    void bumpGen(int i)
+    {
+        gen_ = (gen_ + 1) % kGenRange;
+        set(i, (float)gen_);
+        notifyHostParameterChanged(i);
+    }
+
+    void publishPane(Pane& pn, const syx::View& v, bool all)
+    {
+        syx::View old;
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            old = pn.shown;
+            pn.shown = v;
+        }
+        for (int r = 0; r < syx::kRows; ++r)
+        {
+            if (all || v.rows[r] != old.rows[r]) bumpGen(pn.rows[r]);
+            put(pn.icons[r], (float)(int)v.icons[r]);
+        }
+        if (all || v.path != old.path) bumpGen(pn.path);
+        put(pn.hi, (float)v.highlight);
+    }
+
+    void publishLibrary(const syx::FileBrowser& lb, const syx::Library& lib, bool all)
+    {
+        const syx::View lv = lb.view(), rv = lib.view();
+        publishPane(lPane_, lv, all);
+        publishPane(rPane_, rv, all);
+        // one status line: the right list's (it carries the operations' messages), or the left's note
+        std::string st = rv.status;
+        if (lv.status.compare(0, 6, "WRITE ") == 0) st = lv.status;
+        bool bump = all;
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            if (libStatus_ != st) { libStatus_ = st; bump = true; }
+        }
+        if (bump) bumpGen(libStatusParam_);
+        lastPub_[kNavLCur] = lv.cursor;
+        lastPub_[kNavLPage] = lb.pageOf();
+        lastPub_[kNavRCur] = lib.cursor();
+        lastPub_[kNavRPage] = lib.pageOf();
+        put(lCurParam_, (float)lastPub_[kNavLCur]);
+        put(lPageParam_, (float)lastPub_[kNavLPage]);
+        put(rCurParam_, (float)lastPub_[kNavRCur]);
+        put(rPageParam_, (float)lastPub_[kNavRPage]);
     }
 
     // The message beside the ♥ key on the header.
@@ -651,7 +824,8 @@ private:
     static constexpr int kNameRange = 512;
     static constexpr int kMaxDrives = 16;
     static constexpr int kGenRange = 1024;
-    enum { kNavCursor, kNavPage, kNavLetter, kNavDrive, kNavCount };
+    enum { kNavCursor, kNavPage, kNavLetter, kNavDrive, kNavLCur, kNavLPage, kNavRCur, kNavRPage, kNavCount };
+    enum { kLibLOpen, kLibROpen, kLibCopy, kLibMove, kLibSwap, kLibDelete, kLibRename, kLibUndo, kLibNew, kLibBtnCount };
 
     int nameParam_ = 0, maxVoicesParam_ = 0;
     int curParam_ = 0, pageParam_ = 0, letterParam_ = 0, driveParam_ = 0, enterParam_ = 0, backParam_ = 0,
@@ -666,7 +840,12 @@ private:
     std::atomic<unsigned> enterCount_{0}, backCount_{0}, rescanCount_{0}, importCount_{0}, favCount_{0}, received_{0};
     std::atomic<bool> resync_{false}, workerRunning_{false};
     pthread_t workerTid_{};
-    int lastPub_[kNavCount] = {-1, -1, -1, -1};
+    int lastPub_[kNavCount] = {-1, -1, -1, -1, -1, -1, -1, -1};
+    int lCurParam_ = 0, lPageParam_ = 0, rCurParam_ = 0, rPageParam_ = 0, libStatusParam_ = 0;
+    int libBtnParam_[kLibBtnCount] = {};
+    std::atomic<unsigned> libBtnCount_[kLibBtnCount] = {};
+    Pane lPane_, rPane_;
+    std::string libStatus_;
     unsigned shownReceived_ = 0;
     std::mutex viewMutex_, nameMutex_;
     syx::View shown_;

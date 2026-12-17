@@ -96,3 +96,12 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   N-1 = posição N; posição vazia = sem single no arquivo). O mesmo som duas vezes não duplica
   ("ALREADY IN FAV 012"). A mensagem aparece ao lado da tecla por 4 s. No BROWSER, a raiz ganha
   FAVORITES, que lista as 128 posições ("012 Nome" ou "012 ---").
+- LIBRARIAN (0.6.0, segunda sub-página da tecla BROWSER; LEDs BROWSER/LIBRARIAN no topo): à esquerda
+  SOURCE (um navegador completo: drives, bancos, USER BANKS, FAVORITES), à direita TARGET (LIBRARY:
+  FAVORITES e os user banks; abra um para ver as 128 posições). Tocar numa lista dá a ela o data wheel;
+  PUSH abre ou toca o som. COPY > e MOVE > levam o som da esquerda para a posição da direita (MOVE só
+  esvazia a origem se ela for user bank ou favoritos); SWAP marca e depois troca; DELETE esvazia a
+  posição ou, na lista, manda o banco para `INFECTED TI FAV/TRASH`; RENAME edita o nome letra a letra
+  (wheel = letra, PUSH = próxima, DELETE = volta, RENAME = salva, UNDO = cancela); NEW BANK cria um
+  banco vazio; UNDO desfaz as últimas 32 mudanças. Cada mudança é gravada na hora (atômica): não há
+  SAVE para esquecer. Teste: `platform/mpc/tools/test/librarian_host_test.cpp`.

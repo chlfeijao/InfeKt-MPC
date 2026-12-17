@@ -69,7 +69,8 @@ public:
         dataRoot_ = findDataRoot(drives_, contentSyx_);
         userBanks_ = userBanksIn(dataRoot_);
         favPath_ = favoritesPath(dataRoot_);
-        if (favMode_) loadFavRows();
+        if (favMode_) filePath_ = favPath_;
+        if (posMode_ && level_ == Level::File) loadPosRows();
         if (!userBanks_.empty()) drives_.insert(drives_.begin(), Drive{kUserBanksLabel, userBanks_});
         int found = -1;
         for (int d = 0; d < (int)drives_.size(); ++d)
@@ -102,20 +103,8 @@ public:
         if (slots.empty()) return note_ = "No patches in this file";
 
         std::string err;
-        std::string root = dataRoot_;
-        if (root.empty())
-        {
-            const std::string drive = chooseDataDrive(drives_, contentSyx_, drivePath());
-            if (drive.empty()) return note_ = "No drive to write to";
-            root = drive + "/" + kDataFolder;
-            if (!makeDir(root, err)) return note_ = fitMiddle("WRITE FAILED: " + err);
-        }
-        std::string banks = userBanksIn(root);
-        if (banks.empty())
-        {
-            banks = root + "/" + kUserBanksFolder;
-            if (!makeDir(banks, err)) return note_ = fitMiddle("WRITE FAILED: " + err);
-        }
+        const std::string banks = ensureUserBanks(drivePath(), err);
+        if (banks.empty()) return note_ = fitMiddle("WRITE FAILED: " + err);
 
         std::string base = file;
         const size_t dot = base.rfind('.');
@@ -167,12 +156,69 @@ public:
         err = writeFileAtomic(favPath_.substr(0, k), favPath_.substr(k + 1), encodeFavorites(fav));
         if (!err.empty()) return fitMiddle("FAV FAILED: " + err);
         if (level_ == Level::Root) reopen(currentName());   // FAVORITES appears in the list
-        if (favMode_) { const int c = cursor_; loadFavRows(); reopen(""); setCursor(c); }
+        if (favMode_) reloadOpen();
         std::snprintf(buf, sizeof buf, "STORED IN FAV %03d", at + 1);
         return buf;
     }
 
     const std::string& lastImported() const { return lastImported_; }
+
+    // ---- for the librarian ------------------------------------------------------------------------
+    // The data folder and its USER BANKS folder, created when missing (on `preferDrive`, see
+    // chooseDataDrive). Returns the USER BANKS path, or "" and the reason in `err`.
+    std::string ensureUserBanks(const std::string& preferDrive, std::string& err)
+    {
+        std::string root = dataRoot_;
+        if (root.empty())
+        {
+            const std::string drive = chooseDataDrive(drives_, contentSyx_, preferDrive);
+            if (drive.empty()) { err = "no drive to write to"; return std::string(); }
+            root = drive + "/" + kDataFolder;
+            if (!makeDir(root, err)) return std::string();
+        }
+        std::string banks = userBanksIn(root);
+        if (banks.empty())
+        {
+            banks = root + "/" + kUserBanksFolder;
+            if (!makeDir(banks, err)) return std::string();
+        }
+        if (banks != userBanks_ || root != dataRoot_) rescan();
+        return banks;
+    }
+    const std::string& dataRoot() const { return dataRoot_; }
+    const std::string& userBanks() const { return userBanks_; }
+    const std::string& favPath() const { return favPath_; }
+    // the open file's patch under the cursor (nullptr on "..", an empty position or outside a file)
+    const Slot* slotAtCursor() const
+    {
+        if (level_ != Level::File || items_.empty() || items_[(size_t)cursor_].icon != Icon::Patch) return nullptr;
+        return &slots_[(size_t)items_[(size_t)cursor_].index];
+    }
+    int positionAtCursor() const   // 0..127 in a user bank or the favorites, else -1
+    {
+        if (!posMode_ || level_ != Level::File || items_.empty() || items_[(size_t)cursor_].icon == Icon::Up) return -1;
+        return items_[(size_t)cursor_].index;
+    }
+    bool editableOpen() const { return level_ == Level::File && posMode_; }
+    const std::string& openPath() const { return filePath_; }
+    // read the open file again (another view changed it); the cursor stays
+    void reloadOpen()
+    {
+        if (level_ != Level::File) return;
+        const int c = cursor_, t = top_;
+        if (posMode_) loadPosRows();
+        else
+        {
+            std::vector<uint8_t> bytes;
+            slots_.clear();
+            if (readAll(filePath_, bytes)) slots_ = parse(bytes);
+        }
+        reopen("");
+        cursor_ = clampCursor(c);
+        top_ = t;
+        follow();
+    }
+    void step(int d) { setCursor(cursor_ + d); }
     void clearNote() { note_.clear(); }
 
     // ENTER on the item under the cursor. Returns the patch to load, or nullptr.
@@ -189,9 +235,16 @@ public:
             {
                 if (level_ == Level::Root) { openFavorites(); return nullptr; }
                 file_ = it.name;
-                std::vector<uint8_t> bytes;
+                filePath_ = drivePath() + "/" + join(dir_, file_);
+                // a file in the data folder (a user bank) is shown by position, holes included
+                posMode_ = !dataRoot_.empty() && filePath_.compare(0, dataRoot_.size() + 1, dataRoot_ + "/") == 0;
                 slots_.clear();
-                if (readAll(drivePath() + "/" + join(dir_, file_), bytes)) slots_ = parse(bytes);
+                if (posMode_) loadPosRows();
+                else
+                {
+                    std::vector<uint8_t> bytes;
+                    if (readAll(filePath_, bytes)) slots_ = parse(bytes);
+                }
                 level_ = Level::File;
                 reopen("");
                 return nullptr;
@@ -204,8 +257,8 @@ public:
     void back()
     {
         std::string from;
-        if (level_ == Level::File && favMode_) { from = kFavoritesLabel; level_ = Level::Root; favMode_ = false; slots_.clear(); }
-        else if (level_ == Level::File) { from = file_; level_ = Level::Folder; slots_.clear(); }
+        if (level_ == Level::File && favMode_) { from = kFavoritesLabel; level_ = Level::Root; favMode_ = posMode_ = false; slots_.clear(); }
+        else if (level_ == Level::File) { from = file_; level_ = Level::Folder; posMode_ = false; slots_.clear(); }
         else if (level_ == Level::Folder && !dir_.empty())
         {
             const size_t k = dir_.rfind('/');
@@ -273,11 +326,11 @@ public:
         v.path = fitEnd(v.path);
         char buf[64];
         int shown = (int)items_.size() - (hasUp() ? 1 : 0);
-        if (favMode_) { shown = 0; for (const Slot& r : slots_) shown += r.prog >= 0 ? 1 : 0; }
+        if (posMode_ && level_ == Level::File) { shown = 0; for (const Slot& r : slots_) shown += r.prog >= 0 ? 1 : 0; }
         if (level_ == Level::Root) shown = (int)drives_.size();
         const char* what = level_ == Level::Root ? "drives" : favMode_ ? "favorites" : level_ == Level::File ? "patches" : "items";
         if (items_.empty()) std::snprintf(buf, sizeof buf, "No drives: press RESCAN");
-        else if (shown == 0 && !favMode_) std::snprintf(buf, sizeof buf, "Empty folder");
+        else if (shown == 0 && !posMode_) std::snprintf(buf, sizeof buf, "Empty folder");
         else std::snprintf(buf, sizeof buf, "%d/%d  %d %s", cursor_ + 1, (int)items_.size(), shown, what);
         v.status = note_.empty() ? std::string(buf) : note_;
         return v;
@@ -347,7 +400,7 @@ private:
         {
             items_.push_back({Icon::Up, "..", "..", 0});
             for (int i = 0; i < (int)slots_.size() && (int)items_.size() < kMaxCursor; ++i)
-                items_.push_back({favMode_ && slots_[(size_t)i].prog < 0 ? Icon::None : Icon::Patch,
+                items_.push_back({posMode_ && slots_[(size_t)i].prog < 0 ? Icon::None : Icon::Patch,
                                   slots_[(size_t)i].name, slots_[(size_t)i].name, i});
         }
         cursor_ = hasUp() && items_.size() > 1 ? 1 : 0;   // the first real item, as Explorer does
@@ -360,19 +413,21 @@ private:
 
     std::string contentSyx_;
     std::string dataRoot_, userBanks_, favPath_, note_, lastImported_;
-    bool favMode_ = false;
+    std::string filePath_;
+    bool favMode_ = false, posMode_ = false;
 
-    void loadFavRows()
+    void loadPosRows()
     {
         Favorites fav;
-        loadFavorites(favPath_, fav);
+        loadFavorites(filePath_, fav);
         slots_ = favoriteRows(fav);
     }
     void openFavorites()
     {
-        loadFavRows();
+        filePath_ = favPath_;
+        loadPosRows();
         file_ = kFavoritesLabel;
-        favMode_ = true;
+        favMode_ = posMode_ = true;
         level_ = Level::File;
         reopen("");
     }

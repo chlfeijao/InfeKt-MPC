@@ -44,6 +44,11 @@ ROW0, ICON0 = 202, 210
 PATH, STATUS = 218, 219
 IMPORT = 220
 FAV, FAVTEXT = 221, 222
+L_CUR, L_PAGE, R_CUR, R_PAGE = 223, 224, 225, 226
+L_OPEN, R_OPEN, COPY, MOVE, SWAP, DELETE, RENAME, UNDO, NEWBANK = range(227, 236)
+L_HI, L_ROW0, L_ICON0, L_PATH = 236, 237, 245, 253
+R_HI, R_ROW0, R_ICON0, R_PATH = 254, 255, 263, 271
+LIB_STATUS = 272
 NROWS = 8
 
 
@@ -81,6 +86,16 @@ def load_params():
     params += [P(PATH, "Path", 0, 1023, 0, None), P(STATUS, "Status", 0, 1023, 0, None)]
     params += [P(IMPORT, "Import", 0, 1, 0, None)]
     params += [P(FAV, "Favorite", 0, 1, 0, None), P(FAVTEXT, "Fav Status", 0, 1023, 0, None)]
+    params += [P(L_CUR, "Src Browse", 0, 511, 0, None), P(L_PAGE, "Src Page", 0, 63, 0, None),
+               P(R_CUR, "Tgt Browse", 0, 511, 0, None), P(R_PAGE, "Tgt Page", 0, 63, 0, None)]
+    params += [P(L_OPEN + k, n, 0, 1, 0, None) for k, n in enumerate(
+        ["Src Open", "Tgt Open", "Copy", "Move", "Swap", "Delete", "Rename", "Undo", "New Bank"])]
+    for side, hi in (("Src", L_HI), ("Tgt", R_HI)):
+        params += [P(hi, side + " Sel", 0, NROWS, 0, None)]
+        params += [P(hi + 1 + r, "%s Row %d" % (side, r + 1), 0, 1023, 0, None) for r in range(NROWS)]
+        params += [P(hi + 9 + r, "%s Icon %d" % (side, r + 1), 0, 5, 0, None) for r in range(NROWS)]
+        params += [P(hi + 17, side + " Path", 0, 1023, 0, None)]
+    params += [P(LIB_STATUS, "Lib Status", 0, 1023, 0, None)]
     assert [p.index for p in params] == list(range(len(params)))
     return params
 
@@ -142,6 +157,7 @@ def mtx(n, src, dst, amt, title=None):
     return S(title or "SLOT %d" % n, K(src, "SOURCE"), K(dst, "DESTINATION"), K(amt, "AMOUNT"))
 
 
+SEL_BROWSE = ["BROWSER", "LIBRARIAN"]
 TABS = [
     {"key": "OSC/MIX", "subs": [
         {"name": "OSC 1", "lcd": ("OSC", "OSCILLATOR 1"), "sel": ["OSC 1", "OSC 2", "OSC 3"], "sections": [
@@ -226,7 +242,9 @@ TABS = [
             S("SATURATION · INPUT", K("Satur Type", "SATURATION"), K("Input Mode", "INPUT MODE"),
               K("Input Select", "INPUT SEL"), K("Input Ring", "INPUT RING"))]},
     ]},
-    {"key": "BROWSER", "subs": [{"name": "BROWSER", "lcd": ("BROWSE", ".SYX PATCHES"), "sel": None, "browser": True}]},
+    {"key": "BROWSER", "subs": [
+        {"name": "BROWSER", "lcd": ("BROWSE", ".SYX PATCHES"), "sel": SEL_BROWSE, "browser": True},
+        {"name": "LIBRARIAN", "lcd": ("LIBRARY", "BUILD YOUR OWN BANKS"), "sel": SEL_BROWSE, "librarian": True}]},
 ]
 
 # ------------------------------------------------------------------ geometry ----------------------------------
@@ -340,14 +358,103 @@ def draw_browser(img, d):
         rp.draw_text(d, (1076, y), t, rp.font("semi", 15), rp.WHITE, anchor="lm")
 
 
-def render_highlight():
+# ---- the librarian: SOURCE list (left), TARGET list (right), operation keys, four navigation knobs ------
+PANE_W, PANE_H = 440, 268
+PANE_Y = 136
+PANE_X = (80, 560)
+PANE_ROW_H = 28
+LSTATUS_Y, LSTATUS_H = 434, 24
+LIB_KNOBS = [(L_CUR, "SRC SCROLL", 180, L_OPEN), (L_PAGE, "SRC PAGE", 360, L_OPEN),
+             (R_CUR, "TGT SCROLL", 660, R_OPEN), (R_PAGE, "TGT PAGE", 840, R_OPEN)]
+LIB_BUTTONS = [("COPY >", COPY, 1034, 132), ("MOVE >", MOVE, 1034, 222), ("SWAP", SWAP, 1034, 312),
+               ("DELETE", DELETE, 1034, 402), ("RENAME", RENAME, 1136, 132), ("UNDO", UNDO, 1136, 222),
+               ("NEW BANK", NEWBANK, 1136, 312)]
+PLATE_X, PLATE_Y, PLATE_W = 48, 96, 1184
+
+
+def draw_plate_selector(d, names):
+    x = PLATE_X + PLATE_W - rp.SEC_W
+    for (lx, ly, tx, tw), name in zip(selector_items(d, names, x, PLATE_Y), names):
+        rp.draw_text(d, (tx, ly), name, rp.font("bold", 14), rp.WHITE, anchor="lm")
+
+
+def plate_selector_children(names):
+    img = Image.new("RGB", (8, 8))
+    dd = ImageDraw.Draw(img)
+    x = PLATE_X + PLATE_W - rp.SEC_W
+    ch = []
+    for si, ((lx, ly, tx, tw), name) in enumerate(zip(selector_items(dd, names, x, PLATE_Y), names)):
+        ch.append(button_entry("select %s" % name, None, si, len(names), lx - LED_PX / 2, ly - LED_PX / 2, "led_on.png",
+                               "led_off.png", LED_PX, LED_PX))
+        ch.append(hit_entry("select %s tap" % name, None, si, len(names), lx - 10, ly - 12, tw + 22, 24))
+    return ch
+
+
+def draw_librarian(img, d):
+    rp.section_plate(img, d, PLATE_X, PLATE_Y, PLATE_W, 524, "LIBRARIAN")
+    for x, title in zip(PANE_X, ("SOURCE", "TARGET")):
+        rp.lcd(img, d, x, PANE_Y, PANE_W, PANE_H, [])
+        d.rectangle([rp.S(x), rp.S(PANE_Y), rp.S(x + PANE_W), rp.S(PANE_Y + PATH_H)], fill=rp.LCD_INK)
+    rp.lcd(img, d, PANE_X[0], LSTATUS_Y, PANE_X[1] + PANE_W - PANE_X[0], LSTATUS_H, [])
+    # an arrow between the lists: the way COPY and MOVE go
+    ax, ay = (PANE_X[0] + PANE_W + PANE_X[1]) / 2, PANE_Y + PANE_H / 2
+    d.polygon([(rp.S(ax - 5), rp.S(ay - 9)), (rp.S(ax + 6), rp.S(ay)), (rp.S(ax - 5), rp.S(ay + 9))], fill=rp.RED)
+    for p, label, cx, _o in LIB_KNOBS:
+        draw_scale(d, cx, NAV_KNOB_Y, PARAMS[p], ("", ""))
+        rp.draw_text(d, (cx, NAV_KNOB_Y + 34 + 28), label, rp.font("bold", 17), rp.WHITE)
+    for label, _p, bx, by in LIB_BUTTONS:
+        rp.button(img, d, bx, by, 76, 44, label)
+    hints = [("TOUCH", "a list: wheel"), ("PUSH", "open / listen"), ("SWAP", "mark, then swap"),
+             ("UNDO", "last 32 changes")]
+    for i, (k, t) in enumerate(hints):
+        y = 500 + i * 26
+        rp.draw_text(d, (1000, y), k, rp.font("bold", 15), rp.RED, anchor="lm")
+        rp.draw_text(d, (1072, y), t, rp.font("semi", 15), rp.WHITE, anchor="lm")
+
+
+def librarian_children(ch):
+    rows_h = NROWS * PANE_ROW_H
+    for side, x in enumerate(PANE_X):
+        hi, row0, icon0, path, cur, opn = ((L_HI, L_ROW0, L_ICON0, L_PATH, L_CUR, L_OPEN) if side == 0 else
+                                           (R_HI, R_ROW0, R_ICON0, R_PATH, R_CUR, R_OPEN))
+        ry = PANE_Y + 40
+        ch.append(strip_entry("pane %d selection bar" % side, "pane_select.png", NROWS + 1, hi, B4(x, ry, PANE_W, rows_h)))
+        for r in range(NROWS):
+            y = ry + r * PANE_ROW_H
+            ch.append(strip_entry("pane %d icon %d" % (side, r + 1), "list_icons.png", 6, icon0 + r,
+                                  B4(x + 10, y + (PANE_ROW_H - ICON_PX) / 2, ICON_PX, ICON_PX)))
+            ch.append(text_entry("pane %d row %d" % (side, r + 1), row0 + r, B4(x + 42, y, PANE_W - 50, PANE_ROW_H), INK,
+                                 22.0))
+            ch.append(text_entry("pane %d row %d selected" % (side, r + 1), row0 + r, B4(x + 42, y, PANE_W - 50, PANE_ROW_H),
+                                 LCD_BG_HEX, 22.0, "Bold", ["IndexedEnabling/%d/%d/%s" % (r, NROWS + 1, PARAMS[hi].handle)]))
+        ch.append(text_entry("pane %d path" % side, path, B4(x + 10, PANE_Y + 2, PANE_W - 20, PATH_H - 4), LCD_BG_HEX, 22.0,
+                             "Bold"))
+        ch.append(entry("pane %d list" % side, "ifPaneList", obj(("version", 1), ("handleName", "Data")),
+                        B4(x, PANE_Y + PATH_H, PANE_W, PANE_H - PATH_H), "Yes", "Show", "Always",
+                        remap=[("Data", PARAMS[cur].handle), ("Enter", PARAMS[opn].handle)]))
+    ch.append(text_entry("library status", LIB_STATUS, B4(PANE_X[0] + 12, LSTATUS_Y, PANE_X[1] + PANE_W - PANE_X[0] - 24,
+                                                          LSTATUS_H), INK, 19.0, "Bold"))
+    for p, _label, cx, opn in LIB_KNOBS:
+        ch.append(entry(PARAMS[p].name, "ifKnobNav", obj(("version", 1), ("handleName", "Data")),
+                        B4(cx - COMP_W / 2, NAV_KNOB_Y - 62, COMP_W, COMP_H), "Yes", "Hide", "Always",
+                        remap=[("Data", PARAMS[p].handle), ("Enter", PARAMS[opn].handle)]))
+    for label, p, bx, by in LIB_BUTTONS:
+        ch.append(button_entry(label, PARAMS[p], 1, 1, bx - 6, by - 6, "key.png", "key.png", 76 + 12, 44 + 12))
+        ch.append(hit_entry(label + " tap", PARAMS[p], 1, 1, bx - 10, by - 10, 96, 84))
+    xs = [cx for _p, _l, cx, _o in LIB_KNOBS]
+    qrects = [B4(xs[0] - COMP_W / 2 - 4, NAV_KNOB_Y - 62 - 4, xs[-1] - xs[0] + COMP_W + 8, COMP_H + 8)]
+    qmap = {13 + j: p for j, (p, _l, _x, _o) in enumerate(LIB_KNOBS)}
+    return ch, qrects, qmap
+
+
+def render_highlight(w=LIST_W, row_h=ROW_H):
     """Film strip: frame r = the selection bar on row r (inverse LCD), frame NROWS = no selection."""
-    w, h = LIST_W, NROWS * ROW_H
+    h = NROWS * row_h
     strip = Image.new("RGBA", (w, h * (NROWS + 1)), (0, 0, 0, 0))
     d = ImageDraw.Draw(strip)
     for r in range(NROWS):
-        y = r * h + r * ROW_H
-        d.rounded_rectangle([6, y + 1, w - 7, y + ROW_H - 2], 4, fill=rp.LCD_INK + (255,))
+        y = r * h + r * row_h
+        d.rounded_rectangle([6, y + 1, w - 7, y + row_h - 2], 4, fill=rp.LCD_INK + (255,))
     return strip
 
 
@@ -394,6 +501,10 @@ def render_background(sub):
     draw_fav(img, d)
     if sub.get("browser"):
         draw_browser(img, d)
+        draw_plate_selector(d, sub["sel"])
+    elif sub.get("librarian"):
+        draw_librarian(img, d)
+        draw_plate_selector(d, sub["sel"])
     else:
         for i, sec in enumerate(sub["sections"]):
             draw_section(img, d, i, sec, sub["sel"])
@@ -525,7 +636,9 @@ def tab_children(sub, bg):
     ch += fav_children()
     qrects, qmap = [], {}
     if sub.get("browser"):
-        return browser_children(ch)
+        return browser_children(ch + plate_selector_children(sub["sel"]))
+    if sub.get("librarian"):
+        return librarian_children(ch + plate_selector_children(sub["sel"]))
     for i, sec in enumerate(sub["sections"]):
         x, y = section_xy(i)
         cents = knob_centres(sec, i)
@@ -609,8 +722,8 @@ def nav_actions():
     return [action("Mouse Down", "Q-Link", "Data", ""), action("Enter Pressed", "Toggle Switch", "Enter", "")]
 
 
-def file_list_component():
-    children = [entry("focus", "Focus", focus_data("ffe22626"), B4(0, 0, LIST_W, LIST_H - PATH_H), "No", "Show",
+def file_list_component(w=LIST_W, h=LIST_H - PATH_H):
+    children = [entry("focus", "Focus", focus_data("ffe22626"), B4(0, 0, w, h), "No", "Show",
                       "WhenFocussed")]
     return component_definition(nav_actions(), children, "00000000")
 
@@ -638,11 +751,13 @@ def build(out_dir, preview_dir=None):
     render_key().save(os.path.join(out_dir, "key.png"))
     render_fav_key().save(os.path.join(out_dir, "fav_key.png"))
     render_highlight().save(os.path.join(out_dir, "list_select.png"))
+    render_highlight(PANE_W, PANE_ROW_H).save(os.path.join(out_dir, "pane_select.png"))
     render_icons().save(os.path.join(out_dir, "list_icons.png"))
 
     defs = [("ifKnob", knob_component("knob overlay")), ("ifKnobBi", knob_component("knob overlay bipolar")),
             ("ifKnobMenu", knob_component("menu overlay")),
             ("ifFileList", file_list_component()), ("ifKnobNav", nav_knob_component()),
+            ("ifPaneList", file_list_component(PANE_W, PANE_H - PATH_H)),
             ("knob overlay", overlay_component("KnobOverlay", knob_overlay_data(False), "ff1e1d1e")),
             ("knob overlay bipolar", overlay_component("KnobOverlay", knob_overlay_data(True), "ff1e1d1e")),
             ("menu overlay", overlay_component("MenuOverlay", menu_overlay_data(), "ff1e1d1e"))]
@@ -660,7 +775,7 @@ def build(out_dir, preview_dir=None):
                             ("qlinkBoundsData", qrects)))
             qentries.append(obj(("Tab", ti + 1), ("SubTab", si + 1), ("Bank Direction", "RowTopDown"),
                                 ("Q-Links", Obj(("Q-Link %d" % q, qmap.get(q, -1)) for q in range(1, 17)))))
-            if not sub.get("browser"):
+            if "sections" in sub:
                 for sec in sub["sections"]:
                     for k in sec["knobs"]:
                         if k[1] is not None and k[1].choices:
@@ -679,6 +794,8 @@ def build(out_dir, preview_dir=None):
     menus[PAGE] = [str(i + 1) for i in range(64)]
     menus[LETTER] = ["#"] + [chr(65 + i) for i in range(26)]
     menus[DRIVE] = [str(i + 1) for i in range(16)]
+    menus[L_CUR] = menus[R_CUR] = menus[CUR]
+    menus[L_PAGE] = menus[R_PAGE] = menus[PAGE]
     page = obj(("version", 1),
                ("componentDefinitions", obj(("version", 2), ("importFiles", []),
                                             ("localComponentDefinitions", [obj(("key", k), ("value", v)) for k, v in defs]))),
