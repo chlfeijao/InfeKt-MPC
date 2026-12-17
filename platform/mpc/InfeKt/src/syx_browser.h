@@ -30,7 +30,6 @@ constexpr int kPatchBytes = 256;
 constexpr int kExtBytes = 21;          // 8 shimmer values, 12 routes, W GLIDE
 constexpr int kMaxSlots = 128;
 constexpr int kMaxFiles = 1024;
-constexpr int kMaxDepth = 5;
 
 // The extension's values when a patch has none (the FM-1's defaults: no route, W GLIDE 5).
 constexpr uint8_t kExtDefaults[kExtBytes] = {0, 0, 100, 64, 0, 0, 0, 57, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 5};
@@ -130,24 +129,18 @@ inline std::vector<Drive> findDrives(const std::string& contentSyx)
     return d;
 }
 
-// Every .syx file under `root`, depth-limited, as paths relative to root.
-inline void findSyx(const std::string& root, const std::string& rel, int depth, std::vector<std::string>& out)
+// One folder's sub-folders and .syx files (each sorted by name), as a file manager lists them.
+inline void listFolder(const std::string& dir, std::vector<std::string>& dirs, std::vector<std::string>& files)
 {
-    if (depth > kMaxDepth || (int)out.size() >= kMaxFiles) return;
-    const std::string dir = rel.empty() ? root : root + "/" + rel;
-    std::vector<std::string> subdirs;
+    dirs.clear();
+    files.clear();
     for (const std::string& n : listDir(dir))
     {
-        const std::string r = rel.empty() ? n : rel + "/" + n;
-        const std::string full = root + "/" + r;
-        if (endsWithSyx(n))
-        {
-            if ((int)out.size() < kMaxFiles) out.push_back(r);
-        }
-        else if (isDir(full))
-            subdirs.push_back(r);
+        if ((int)(dirs.size() + files.size()) >= kMaxFiles) break;
+        const std::string full = dir + "/" + n;
+        if (endsWithSyx(n)) files.push_back(n);
+        else if (isDir(full)) dirs.push_back(n);
     }
-    for (const std::string& r : subdirs) findSyx(root, r, depth + 1, out);
 }
 
 inline bool readAll(const std::string& path, std::vector<uint8_t>& out)

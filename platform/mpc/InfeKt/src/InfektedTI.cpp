@@ -16,12 +16,14 @@
 // process() runs. Everything that touches the engine happens in process(); the other threads only
 // set atomics or fill a hand-over buffer.
 //
-// Patch browser: a worker thread (never the audio thread) finds the drives, lists the .syx files on
-// one drive and reads the patches of a file (syx_browser.h). Its parameters (SYX Drive / File /
-// Patch) show those names through formatValue(). Turning SYX Patch on the screen loads the patch:
-// the worker sets every patch parameter (and tells the host), and hands the whole patch to the audio
-// thread like a state load. Changes that arrive on other threads (a project or program load) never
-// load a file.
+// Patch browser (file_browser.h): a file manager driven by the data wheel. The cursor parameter steps
+// one item at a time; the push of the wheel (or OPEN) toggles the Enter parameter, and any change of
+// it opens the item under the cursor or loads the patch. A worker thread (never the audio thread)
+// reads the drives and files and publishes the 8 visible rows as parameters whose value text is the
+// row's text (a row's value changes whenever its text does, so the MPC redraws it). Loading a patch
+// sets every patch parameter (telling the host) and hands the whole patch to the audio thread like a
+// state load. Only changes made on the screen or the Q-Links (delivered on the audio thread) browse;
+// a project or program load never opens a file.
 //
 // Blocks: the engine renders 128 frames at a time (SY_BLOCK), the MPC's default block. Other host
 // block sizes (32..512) go through a small output FIFO; at 128 nothing is buffered.
@@ -42,7 +44,7 @@
 #include "synth.h"   // (extern "C" inside)
 
 #include "infekt_tables.h"
-#include "syx_browser.h"
+#include "file_browser.h"
 
 #include <pthread.h>
 
@@ -85,12 +87,23 @@ public:
         nameParam_ = addParam(hidden(mpc::intParam("patchName", "Patch", 0, kNameRange - 1, 0)));
         // ---- plugin settings (after the patch parameters: programs leave them alone) ----------
         maxVoicesParam_ = addParam(mpc::intParam("maxVoices", "Max Voices", 1, kMaxVoicesCap, kDefaultVoices));
-        // ---- the .syx browser -----------------------------------------------------------------------
-        driveParam_  = addParam(hidden(mpc::intParam("syxDrive", "SYX Drive", 0, kMaxDrives - 1, 0)));
-        fileParam_   = addParam(hidden(mpc::intParam("syxFile", "SYX File", 0, syx::kMaxFiles - 1, 0)));
-        slotParam_   = addParam(hidden(mpc::intParam("syxPatch", "SYX Patch", 0, syx::kMaxSlots - 1, 0)));
-        loadParam_   = addParam(hidden(mpc::boolParam("syxLoad", "SYX Load", false)));
-        rescanParam_ = addParam(hidden(mpc::boolParam("syxRescan", "SYX Rescan", false)));
+        // ---- the patch browser (UI state only: not automatable, never part of a program) -------------
+        curParam_    = addParam(hidden(mpc::intParam("brCursor", "Browse", 0, syx::kMaxCursor - 1, 0)));
+        pageParam_   = addParam(hidden(mpc::intParam("brPage", "Page", 0, syx::kMaxCursor / syx::kRows - 1, 0)));
+        letterParam_ = addParam(hidden(mpc::intParam("brLetter", "A-Z", 0, 26, 0)));
+        driveParam_  = addParam(hidden(mpc::intParam("brDrive", "Drive", 0, kMaxDrives - 1, 0)));
+        enterParam_  = addParam(hidden(mpc::boolParam("brEnter", "Open", false)));
+        backParam_   = addParam(hidden(mpc::boolParam("brBack", "Back", false)));
+        rescanParam_ = addParam(hidden(mpc::boolParam("brRescan", "Rescan", false)));
+        hiParam_     = addParam(hidden(mpc::intParam("brHighlight", "Row Sel", 0, syx::kRows, syx::kRows)));
+        for (int r = 0; r < syx::kRows; ++r)
+            rowParam_[r] = addParam(hidden(mpc::intParam(("brRow" + std::to_string(r + 1)).c_str(),
+                                                         ("Row " + std::to_string(r + 1)).c_str(), 0, kGenRange - 1, 0)));
+        for (int r = 0; r < syx::kRows; ++r)
+            iconParam_[r] = addParam(hidden(mpc::intParam(("brIcon" + std::to_string(r + 1)).c_str(),
+                                                          ("Icon " + std::to_string(r + 1)).c_str(), 0, 5, 0)));
+        pathParam_   = addParam(hidden(mpc::intParam("brPath", "Path", 0, kGenRange - 1, 0)));
+        statusParam_ = addParam(hidden(mpc::intParam("brStatus", "Status", 0, kGenRange - 1, 0)));
 
         // ---- the factory banks as programs ------------------------------------------------------
         for (int p = 0; p < kNumFactory; ++p)
@@ -205,18 +218,27 @@ public:
         statePending_.store(true, std::memory_order_release);
     }
 
-    // Browser requests. Only changes made on the screen or with the Q-Links (delivered on the audio
-    // thread) browse; a project or program load (UI thread) and the worker's own updates do not.
+    // Browser requests. Only changes made on the screen, the data wheel or the Q-Links (delivered on
+    // the audio thread) browse; a project or program load (UI thread) and the worker's own updates do not.
     void parameterChanged(int index, float plainValue) override
     {
-        if (index < kNumParams || index == maxVoicesParam_) return;
+        if (index < kNumParams || index == maxVoicesParam_ || index == nameParam_) return;
         const bool fromUser = audioThread_.load(std::memory_order_relaxed) == (unsigned long)pthread_self();
         if (!fromUser) return;
-        if (index == driveParam_) req_.fetch_or(kReqDrive, std::memory_order_acq_rel);
-        else if (index == fileParam_) req_.fetch_or(kReqFile, std::memory_order_acq_rel);
-        else if (index == slotParam_) req_.fetch_or(kReqLoad, std::memory_order_acq_rel);
-        else if (index == loadParam_ && plainValue >= 0.5f) req_.fetch_or(kReqLoad | kReqResetLoad, std::memory_order_acq_rel);
-        else if (index == rescanParam_ && plainValue >= 0.5f) req_.fetch_or(kReqRescan | kReqResetRescan, std::memory_order_acq_rel);
+        int kind = -1;
+        if (index == curParam_) kind = kEvCursor;
+        else if (index == pageParam_) kind = kEvPage;
+        else if (index == letterParam_) kind = kEvLetter;
+        else if (index == driveParam_) kind = kEvDrive;
+        else if (index == enterParam_) kind = kEvEnter;
+        else if (index == backParam_) kind = kEvBack;
+        else if (index == rescanParam_) kind = kEvRescan;
+        if (kind < 0) return;
+        // a single-producer / single-consumer queue keeps the order (turn, turn, push) the user made
+        const unsigned w = evWrite_.load(std::memory_order_relaxed);
+        if (w - evRead_.load(std::memory_order_acquire) >= kEvCap) return;   // full: drop
+        ev_[w % kEvCap] = {kind, (int)std::lround(plainValue)};
+        evWrite_.store(w + 1, std::memory_order_release);
     }
 
     bool formatValue(int index, float plainValue, std::string& out) override
@@ -229,13 +251,12 @@ public:
             out = loadedName_.empty() ? std::string("INIT") : loadedName_;
             return true;
         }
-        if (index == driveParam_ || index == fileParam_ || index == slotParam_)
+        if (index == pathParam_ || index == statusParam_ || (index >= rowParam_[0] && index <= rowParam_[syx::kRows - 1]))
         {
-            std::lock_guard<std::mutex> g(listMutex_);
-            if (!scanned_) { out = index == driveParam_ ? "SCANNING..." : "--"; return true; }
-            const std::vector<std::string>& list = index == driveParam_ ? driveNames_ : index == fileParam_ ? fileNames_ : slotNames_;
-            if (list.empty()) { out = index == fileParam_ ? "NO .SYX FILES" : "--"; return true; }
-            out = list[(size_t)std::min(std::max(v, 0), (int)list.size() - 1)];
+            std::lock_guard<std::mutex> g(viewMutex_);
+            if (index == pathParam_) out = shown_.path;
+            else if (index == statusParam_) out = shown_.status;
+            else out = shown_.rows[index - rowParam_[0]];
             return true;
         }
         if (index < 0 || index >= kNumParams) return false;
@@ -399,107 +420,81 @@ private:
         tempoActive_ = true;
     }
 
-    // ---- the .syx browser's worker -------------------------------------------------------------------
+    // ---- the patch browser's worker ------------------------------------------------------------------
     void workerLoop()
     {
-        // list the drives once the plugin has settled (a project load sets the browser parameters first)
-        for (int i = 0; i < 25 && !quit_.load(std::memory_order_acquire); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        if (!quit_.load(std::memory_order_acquire)) scanDrives();
+        // (not mpc::contentPath(): its function-local static would register an exit-time destructor from
+        // this thread, which outlives the library once the host unloads it)
+        const std::string folder = mpc::detail::computePluginFolder();
+        syx::FileBrowser fb((folder.empty() ? std::string("Content") : folder + "/Content") + "/Syx");
+        fb.rescan();
+        publish(fb, true);
         while (!quit_.load(std::memory_order_acquire))
         {
-            const unsigned r = req_.exchange(0, std::memory_order_acq_rel);
-            if (r)
+            bool changed = false;
+            for (unsigned r = evRead_.load(std::memory_order_relaxed); r != evWrite_.load(std::memory_order_acquire); ++r)
             {
-                if (r & kReqResetLoad) setAndNotify(loadParam_, 0.0f);
-                if (r & kReqResetRescan) setAndNotify(rescanParam_, 0.0f);
-                if (!scanned_ || (r & kReqRescan)) scanDrives();
-                if (r & (kReqDrive | kReqRescan)) openDrive();
-                if (r & (kReqDrive | kReqFile | kReqRescan)) openFile();
-                if (r & kReqLoad) loadSlot();
+                const Event e = ev_[r % kEvCap];
+                evRead_.store(r + 1, std::memory_order_release);
+                changed = true;
+                switch (e.kind)
+                {
+                    case kEvCursor: fb.setCursor(e.value); break;
+                    case kEvPage:   fb.page(e.value); break;
+                    case kEvLetter: fb.letter(e.value); break;
+                    case kEvDrive:  fb.jumpToDrive(e.value); break;
+                    case kEvBack:   fb.back(); break;
+                    case kEvRescan: fb.rescan(); break;
+                    case kEvEnter:
+                        if (const syx::Slot* sl = fb.enter()) loadSlot(*sl);
+                        break;
+                }
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            if (changed) publish(fb, false);
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
 
-    void setAndNotify(int i, float plain)
+    // put a parameter to `plain` and tell the host, if it is not there already
+    void put(int i, float plain)
     {
+        if (getInt(i) == (int)plain) return;
         set(i, plain);
         notifyHostParameterChanged(i);
     }
 
-    void scanDrives()
+    // Show the browser's state: only what changed is sent to the host.
+    void publish(const syx::FileBrowser& fb, bool all)
     {
-        std::vector<syx::Drive> d = syx::findDrives(mpc::contentPath("Syx"));
-        std::vector<std::string> names;
-        for (const syx::Drive& x : d) names.push_back(x.label);
+        syx::View v = fb.view();
+        syx::View old;
         {
-            std::lock_guard<std::mutex> g(listMutex_);
-            drives_ = std::move(d);
-            driveNames_ = std::move(names);
-            scanned_ = true;
+            std::lock_guard<std::mutex> g(viewMutex_);
+            old = shown_;
+            shown_ = v;
         }
-        curDrive_ = -1;
-        openDrive();
-        openFile();
-        setAndNotify(driveParam_, (float)getInt(driveParam_));
+        auto bump = [this](int i) {
+            gen_ = (gen_ + 1) % kGenRange;
+            set(i, (float)gen_);
+            notifyHostParameterChanged(i);
+        };
+        for (int r = 0; r < syx::kRows; ++r)
+        {
+            if (all || v.rows[r] != old.rows[r]) bump(rowParam_[r]);
+            put(iconParam_[r], (float)(int)v.icons[r]);
+        }
+        if (all || v.path != old.path) bump(pathParam_);
+        if (all || v.status != old.status) bump(statusParam_);
+        put(hiParam_, (float)v.highlight);
+        // keep the navigation controls in step with the cursor (no jump when one of them is turned next)
+        put(curParam_, (float)v.cursor);
+        put(pageParam_, (float)fb.pageOf());
+        put(letterParam_, (float)fb.letterAtCursor());
+        put(driveParam_, (float)std::min(fb.driveIndex(), kMaxDrives - 1));
     }
 
-    void openDrive()
+    void loadSlot(const syx::Slot& sl)
     {
-        std::vector<std::string> files;
-        int di;
-        std::string root;
-        {
-            std::lock_guard<std::mutex> g(listMutex_);
-            if (drives_.empty()) { fileNames_.clear(); files_.clear(); slotNames_.clear(); slots_.clear(); return; }
-            di = std::min(getInt(driveParam_), (int)drives_.size() - 1);
-            root = drives_[(size_t)di].path;
-        }
-        syx::findSyx(root, "", 0, files);
-        std::lock_guard<std::mutex> g(listMutex_);
-        driveRoot_ = root;
-        fileNames_ = files;
-        files_ = std::move(files);
-        curDrive_ = di;
-        curFile_ = -1;
-    }
-
-    void openFile()
-    {
-        std::string path;
-        int fi;
-        {
-            std::lock_guard<std::mutex> g(listMutex_);
-            if (files_.empty()) { slotNames_.clear(); slots_.clear(); curFile_ = -1; return; }
-            fi = std::min(getInt(fileParam_), (int)files_.size() - 1);
-            if (fi == curFile_) return;
-            path = driveRoot_ + "/" + files_[(size_t)fi];
-        }
-        std::vector<uint8_t> bytes;
-        std::vector<syx::Slot> slots;
-        if (syx::readAll(path, bytes)) slots = syx::parse(bytes);
-        std::vector<std::string> names;
-        for (const syx::Slot& sl : slots) names.push_back(sl.name);
-        if (names.empty()) names.push_back("NO PATCHES");
-        {
-            std::lock_guard<std::mutex> g(listMutex_);
-            slots_ = std::move(slots);
-            slotNames_ = std::move(names);
-            curFile_ = fi;
-        }
-        notifyHostParameterChanged(fileParam_);
-        notifyHostParameterChanged(slotParam_);
-    }
-
-    void loadSlot()
-    {
-        syx::Slot sl;
-        {
-            std::lock_guard<std::mutex> g(listMutex_);
-            if (slots_.empty()) return;
-            sl = slots_[(size_t)std::min(getInt(slotParam_), (int)slots_.size() - 1)];
-        }
         // wait (briefly) until the audio thread has taken the previous load
         for (int i = 0; i < 50 && browserPending_.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
@@ -520,7 +515,6 @@ private:
         loadCount_ = (loadCount_ + 1) % (kNameRange - kNumFactory);
         set(nameParam_, (float)(kNumFactory + loadCount_));
         for (int i = 0; i <= kNumParams; ++i) notifyHostParameterChanged(i);
-        requestDisplayUpdate();
     }
 
     void sendMidi(const mpc::MidiEvent& e)
@@ -539,23 +533,26 @@ private:
 
     static constexpr int kNameRange = 512;
     static constexpr int kMaxDrives = 16;
-    enum : unsigned { kReqDrive = 1, kReqFile = 2, kReqLoad = 4, kReqRescan = 8, kReqResetLoad = 16, kReqResetRescan = 32 };
+    static constexpr int kGenRange = 1024;
+    enum { kEvCursor, kEvPage, kEvLetter, kEvDrive, kEvEnter, kEvBack, kEvRescan };
+    struct Event { int kind, value; };
+    static constexpr unsigned kEvCap = 256;
 
     int nameParam_ = 0, maxVoicesParam_ = 0;
-    int driveParam_ = 0, fileParam_ = 0, slotParam_ = 0, loadParam_ = 0, rescanParam_ = 0;
+    int curParam_ = 0, pageParam_ = 0, letterParam_ = 0, driveParam_ = 0, enterParam_ = 0, backParam_ = 0,
+        rescanParam_ = 0, hiParam_ = 0, pathParam_ = 0, statusParam_ = 0;
+    int rowParam_[syx::kRows] = {}, iconParam_[syx::kRows] = {};
 
-    // browser (worker thread; the lists are also read by formatValue on the UI thread)
+    // browser (worker thread; the shown view is also read by formatValue on the UI thread)
     std::thread worker_;
     std::atomic<bool> quit_{false};
-    std::atomic<unsigned> req_{0};
+    Event ev_[kEvCap] = {};
+    std::atomic<unsigned> evWrite_{0}, evRead_{0};
     std::atomic<unsigned long> audioThread_{0};
-    std::mutex listMutex_, nameMutex_;
-    std::vector<syx::Drive> drives_;
-    std::vector<std::string> driveNames_, files_, fileNames_, slotNames_;
-    std::vector<syx::Slot> slots_;
-    std::string driveRoot_, loadedName_;
-    bool scanned_ = false;
-    int curDrive_ = -1, curFile_ = -1, loadCount_ = 0;
+    std::mutex viewMutex_, nameMutex_;
+    syx::View shown_;
+    std::string loadedName_;
+    int gen_ = 0, loadCount_ = 0;
     std::atomic<bool> browserPending_{false};
     uint8_t browserBase_[256] = {};
     uint8_t browserExt_[kExtBytes] = {};

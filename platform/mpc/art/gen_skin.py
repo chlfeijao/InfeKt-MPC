@@ -33,12 +33,16 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "third_party", "mpc-plugin-sdk", "tools"))
 
 import render_panel as rp  # noqa: E402
-from gen_ui import (Obj, obj, dump_json, entry, component_definition, knob_filmstrip_data, button_data,  # noqa: E402
+from gen_ui import (Obj, obj, action, dump_json, entry, component_definition, knob_filmstrip_data, button_data,  # noqa: E402
                     label_data, focus_data, control_actions, overlay_component, knob_overlay_data, menu_overlay_data)
 
 # ------------------------------------------------------------------ parameters --------------------------------
 TABLES = os.path.join(PLUG, "src", "infekt_tables.h")
-NAME, MAXV, DRIVE, FILE, SLOT, LOAD, RESCAN = range(192, 199)   # after the 192 patch parameters (InfektedTI.cpp)
+# after the 192 patch parameters, in InfektedTI.cpp's order
+NAME, MAXV, CUR, PAGE, LETTER, DRIVE, ENTER, BACK, RESCAN, HILITE = range(192, 202)
+ROW0, ICON0 = 202, 210
+PATH, STATUS = 218, 219
+NROWS = 8
 
 
 class P:
@@ -66,9 +70,14 @@ def load_params():
         params.append(P(len(params), name, int(lo), int(hi), int(off), lists[ch] if kind == "Choice" else None))
     assert len(params) == 192, len(params)
     params += [P(NAME, "Patch", 0, 511, 0, None), P(MAXV, "Max Voices", 1, 32, 0, None),
-               P(DRIVE, "SYX Drive", 0, 15, 0, None), P(FILE, "SYX File", 0, 1023, 0, None),
-               P(SLOT, "SYX Patch", 0, 127, 0, None), P(LOAD, "SYX Load", 0, 1, 0, ["Off", "On"]),
-               P(RESCAN, "SYX Rescan", 0, 1, 0, ["Off", "On"])]
+               P(CUR, "Browse", 0, 511, 0, None), P(PAGE, "Page", 0, 63, 0, None),
+               P(LETTER, "A-Z", 0, 26, 0, None), P(DRIVE, "Drive", 0, 15, 0, None),
+               P(ENTER, "Open", 0, 1, 0, None), P(BACK, "Back", 0, 1, 0, None), P(RESCAN, "Rescan", 0, 1, 0, None),
+               P(HILITE, "Row Sel", 0, NROWS, 0, None)]
+    params += [P(ROW0 + r, "Row %d" % (r + 1), 0, 1023, 0, None) for r in range(NROWS)]
+    params += [P(ICON0 + r, "Icon %d" % (r + 1), 0, 5, 0, None) for r in range(NROWS)]
+    params += [P(PATH, "Path", 0, 1023, 0, None), P(STATUS, "Status", 0, 1023, 0, None)]
+    assert [p.index for p in params] == list(range(len(params)))
     return params
 
 
@@ -294,25 +303,85 @@ def draw_section(img, d, i, sec, sel_names):
         rp.draw_text(d, (bx + 29, y + 194 + 30 + 13), b[1], rp.font("bold", 14), rp.WHITE)
 
 
-BROWSER_LCD = (250, 150, 760, 236)
-BROWSER_ROWS = [("DRIVE", DRIVE, 44), ("FILE", FILE, 94), ("PATCH", SLOT, 144), ("LOADED", NAME, 194)]
-BROWSER_KNOBS = [(DRIVE, "DRIVE", 410), (FILE, "FILE", 580), (SLOT, "PATCH", 750), (0, "VOLUME", 920)]
-BROWSER_KNOB_Y = 478
-BROWSER_BUTTONS = [("LOAD", LOAD, 176), ("RESCAN", RESCAN, 286)]
+# ---- the browser: a file list on a big LCD, OPEN / BACK / RESCAN keys, four navigation knobs ---------
+LIST_X, LIST_Y, LIST_W, LIST_H = 84, 136, 860, 316
+PATH_H = 34                    # the inverse title strip with the path
+ROWS_Y = LIST_Y + 42           # first row
+ROW_H = 30
+STATUS_Y = ROWS_Y + NROWS * ROW_H + 6
+ICON_PX = 24
+NAV_KNOBS = [(CUR, "SCROLL", 214), (PAGE, "PAGE", 414), (LETTER, "A - Z", 614), (DRIVE, "DRIVE", 814)]
+NAV_KNOB_Y = 526
+NAV_BUTTONS = [("OPEN", ENTER, 162), ("BACK", BACK, 272), ("RESCAN", RESCAN, 382)]
+NAV_BTN_X = 1040
+LCD_BG_HEX = "ff%02x%02x%02x" % rp.LCD_BG
 
 
 def draw_browser(img, d):
     rp.section_plate(img, d, 48, 96, 1184, 524, "PATCH BROWSER")
-    lx, ly, lw, lh = BROWSER_LCD
-    lines = [(14, y, t, 15, "bold", True) for t, _p, y in BROWSER_ROWS]
-    lines.append((14, 222, "Drop .syx banks anywhere on the SSD, SD card or USB drive.  Turn PATCH to audition.", 13,
-                  "semi", False))
-    rp.lcd(img, d, lx, ly, lw, lh, lines)
-    for p, label, cx in BROWSER_KNOBS:
-        draw_scale(d, cx, BROWSER_KNOB_Y, PARAMS[p], ("", "") if p != 0 else None)
-        rp.draw_text(d, (cx, BROWSER_KNOB_Y + 34 + 28), label, rp.font("bold", 17), rp.WHITE)
-    for label, _p, by in BROWSER_BUTTONS:
-        rp.draw_text(d, (120 + 29, by + 30 + 13), label, rp.font("bold", 14), rp.WHITE)
+    rp.lcd(img, d, LIST_X, LIST_Y, LIST_W, LIST_H, [])
+    # inverse title strip (the path is live text over it), thin rule above the status line
+    d.rectangle([rp.S(LIST_X), rp.S(LIST_Y), rp.S(LIST_X + LIST_W), rp.S(LIST_Y + PATH_H)], fill=rp.LCD_INK)
+    d.line([(rp.S(LIST_X + 8), rp.S(STATUS_Y - 3)), (rp.S(LIST_X + LIST_W - 8), rp.S(STATUS_Y - 3))], fill=rp.LCD_INK,
+           width=rp.S(1))
+    for p, label, cx in NAV_KNOBS:
+        draw_scale(d, cx, NAV_KNOB_Y, PARAMS[p], ("", ""))
+        rp.draw_text(d, (cx, NAV_KNOB_Y + 34 + 28), label, rp.font("bold", 17), rp.WHITE)
+    for label, _p, by in NAV_BUTTONS:
+        rp.button(img, d, NAV_BTN_X, by, 76, 44, label)
+    hints = [("WHEEL", "one item"), ("PUSH", "open / load"), ("OPEN", "same as push"), ("BACK", "folder up")]
+    for i, (k, t) in enumerate(hints):
+        y = 500 + i * 26
+        rp.draw_text(d, (1000, y), k, rp.font("bold", 15), rp.RED, anchor="lm")
+        rp.draw_text(d, (1076, y), t, rp.font("semi", 15), rp.WHITE, anchor="lm")
+
+
+def render_highlight():
+    """Film strip: frame r = the selection bar on row r (inverse LCD), frame NROWS = no selection."""
+    w, h = LIST_W, NROWS * ROW_H
+    strip = Image.new("RGBA", (w, h * (NROWS + 1)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(strip)
+    for r in range(NROWS):
+        y = r * h + r * ROW_H
+        d.rounded_rectangle([6, y + 1, w - 7, y + ROW_H - 2], 4, fill=rp.LCD_INK + (255,))
+    return strip
+
+
+def render_icons():
+    """Film strip of 6 list icons drawn in LCD ink with a light fill (readable on the selection bar too):
+    none, up, drive, folder, .syx file, patch."""
+    S2 = 4
+    n = ICON_PX * S2
+    strip = Image.new("RGBA", (ICON_PX, ICON_PX * 6), (0, 0, 0, 0))
+    ink = rp.LCD_INK + (255,)
+    fill = (226, 232, 234, 255)
+    for k in range(1, 6):
+        im = Image.new("RGBA", (n, n), (0, 0, 0, 0))
+        d = ImageDraw.Draw(im)
+        u = n / 24.0
+        lw = int(2 * u)
+        if k == 1:      # up: an arrow out of a folder
+            d.polygon([(12 * u, 2 * u), (21 * u, 11 * u), (15 * u, 11 * u), (15 * u, 21 * u), (9 * u, 21 * u),
+                       (9 * u, 11 * u), (3 * u, 11 * u)], fill=fill, outline=ink, width=lw)
+        elif k == 2:    # drive: a slab with an LED
+            d.rounded_rectangle([2 * u, 7 * u, 22 * u, 18 * u], 2 * u, fill=fill, outline=ink, width=lw)
+            d.ellipse([16 * u, 11 * u, 19 * u, 14 * u], fill=(210, 40, 40, 255))
+            d.line([(5 * u, 12.5 * u), (12 * u, 12.5 * u)], fill=ink, width=lw)
+        elif k == 3:    # folder
+            d.polygon([(2 * u, 5 * u), (9 * u, 5 * u), (11 * u, 8 * u), (22 * u, 8 * u), (22 * u, 20 * u), (2 * u, 20 * u)],
+                      fill=fill, outline=ink, width=lw)
+            d.line([(2 * u, 10 * u), (22 * u, 10 * u)], fill=ink, width=lw)
+        elif k == 4:    # .syx file: a page with a folded corner and a waveform
+            d.polygon([(5 * u, 2 * u), (15 * u, 2 * u), (20 * u, 7 * u), (20 * u, 22 * u), (5 * u, 22 * u)],
+                      fill=fill, outline=ink, width=lw)
+            d.line([(15 * u, 2 * u), (15 * u, 7 * u), (20 * u, 7 * u)], fill=ink, width=lw)
+            d.line([(7 * u, 15 * u), (9 * u, 11 * u), (11 * u, 18 * u), (13 * u, 12 * u), (15 * u, 16 * u),
+                    (18 * u, 14 * u)], fill=(210, 40, 40, 255), width=lw)
+        else:           # patch: a small knob
+            d.ellipse([3 * u, 3 * u, 21 * u, 21 * u], fill=fill, outline=ink, width=lw)
+            d.line([(12 * u, 12 * u), (7 * u, 7 * u)], fill=ink, width=int(2.5 * u))
+        strip.paste(im.resize((ICON_PX, ICON_PX), Image.LANCZOS), (0, k * ICON_PX))
+    return strip
 
 
 def render_background(sub):
@@ -346,6 +415,13 @@ def render_button(lit):
     return c.resize((BTN_W, BTN_H), Image.LANCZOS)
 
 
+def render_key():
+    c = Image.new("RGBA", (rp.S(76 + 12), rp.S(44 + 12)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c)
+    rp.button(c, d, 6, 6, 76, 44, None, None)
+    return c.resize((76 + 12, 44 + 12), Image.LANCZOS)
+
+
 def render_led(on):
     c = Image.new("RGBA", (rp.S(LED_PX), rp.S(LED_PX)), (0, 0, 0, 0))
     d = ImageDraw.Draw(c)
@@ -372,25 +448,14 @@ def knob_component(overlay):
     return component_definition(control_actions(overlay), children, "00000000")
 
 
-def knob_component_plain(overlay):
-    """A knob with no value line (the browser shows the names on its LCD)."""
-    kx = (COMP_W - KNOB_PX) // 2
-    children = [entry("focus", "Focus", focus_data("ffe22626"), B4(0, 0, COMP_W, COMP_H), "No", "Show", "WhenFocussed"),
-                entry("knob", "Knob", knob_filmstrip_data("knob.png", KNOB_FRAMES), B4(kx, 16, KNOB_PX, KNOB_PX), "No",
-                      "Show", "Always")]
-    return component_definition(control_actions(overlay), children, "00000000")
-
-
-def comp_name(p, plain=False):
+def comp_name(p):
     if p.choices and p.index < 192:
         return "ifKnobMenu"
-    if plain:
-        return "ifKnobPlain"
     return "ifKnobBi" if p.bipolar else "ifKnob"
 
 
-def knob_entry(p, cx, cy, plain=False):
-    return entry(p.name, comp_name(p, plain), obj(("version", 1), ("handleName", "Data")),
+def knob_entry(p, cx, cy):
+    return entry(p.name, comp_name(p), obj(("version", 1), ("handleName", "Data")),
                  B4(cx - COMP_W / 2, cy - 62, COMP_W, COMP_H), "Yes", "Hide", "Always", remap=[("Data", p.handle)])
 
 
@@ -416,19 +481,7 @@ def tab_children(sub, bg):
     ch.append(live_label("patch name", PARAMS[NAME], rp.LCD_X + 8, rp.LCD_Y + 24, rp.LCD_W - 16, 28, INK, 26.0))
     qrects, qmap = [], {}
     if sub.get("browser"):
-        lx, ly, lw, lh = BROWSER_LCD
-        for t, p, y in BROWSER_ROWS:
-            ch.append(live_label("browser " + t, PARAMS[p], lx + 110, ly + y - 16, lw - 124, 32, INK,
-                                 28.0 if p == SLOT else 24.0))
-        for p, _label, cx in BROWSER_KNOBS:
-            ch.append(knob_entry(PARAMS[p], cx, BROWSER_KNOB_Y, plain=(p != 0)))
-        for label, p, by in BROWSER_BUTTONS:
-            ch.append(button_entry(label, PARAMS[p], 1, 1, 120 - 6, by - 22))
-        xs = [cx for _p, _l, cx in BROWSER_KNOBS]
-        qrects.append(B4(xs[0] - COMP_W / 2 - 8, BROWSER_KNOB_Y - 62 - 8, xs[-1] - xs[0] + COMP_W + 16, COMP_H + 16))
-        for j, (p, _l, _x) in enumerate(BROWSER_KNOBS):
-            qmap[13 + j] = p
-        return ch, qrects, qmap
+        return browser_children(ch)
     for i, sec in enumerate(sub["sections"]):
         x, y = section_xy(i)
         cents = knob_centres(sec, i)
@@ -463,6 +516,71 @@ def tab_children(sub, bg):
     return ch, qrects, qmap
 
 
+def strip_entry(name, image, frames, p, bounds, invalidating=None):
+    data = obj(("version", 2), ("imageType", "FilmStrip"), ("colour", "0"), ("image", image), ("numFrames", frames),
+               ("handleName", "Data"))
+    return entry(name, "Image", data, bounds, "No", "Show", "Always", remap=[("Data", PARAMS[p].handle)],
+                 invalidating=invalidating)
+
+
+def text_entry(name, p, bounds, colour, height, weight="Regular", invalidating=None):
+    return entry(name, "Label", label_data("Value", colour, height, "left verticallyCentred", None, weight), bounds, "No",
+                 "Hide" if invalidating else "Show", "Always", remap=[("Data", PARAMS[p].handle)], invalidating=invalidating)
+
+
+ENTER_REMAP = ("Enter", "Parameter %d" % ENTER)
+
+
+def browser_children(ch):
+    rows_h = NROWS * ROW_H
+    ch.append(strip_entry("selection bar", "list_select.png", NROWS + 1, HILITE, B4(LIST_X, ROWS_Y, LIST_W, rows_h)))
+    for r in range(NROWS):
+        y = ROWS_Y + r * ROW_H
+        ch.append(strip_entry("icon %d" % (r + 1), "list_icons.png", 6, ICON0 + r,
+                              B4(LIST_X + 14, y + (ROW_H - ICON_PX) / 2, ICON_PX, ICON_PX)))
+        ch.append(text_entry("row %d" % (r + 1), ROW0 + r, B4(LIST_X + 48, y, LIST_W - 60, ROW_H), INK, 24.0))
+        ch.append(text_entry("row %d selected" % (r + 1), ROW0 + r, B4(LIST_X + 48, y, LIST_W - 60, ROW_H), LCD_BG_HEX,
+                             24.0, "Bold", ["IndexedEnabling/%d/%d/%s" % (r, NROWS + 1, PARAMS[HILITE].handle)]))
+    ch.append(text_entry("path", PATH, B4(LIST_X + 12, LIST_Y + 2, LIST_W - 24, PATH_H - 4), LCD_BG_HEX, 24.0, "Bold"))
+    ch.append(text_entry("status", STATUS, B4(LIST_X + 12, STATUS_Y, LIST_W - 24, LIST_Y + LIST_H - STATUS_Y - 2), INK,
+                         22.0))
+    # the list itself: takes the touch (focus for the data wheel) and the push (ENTER); drawn last, on top
+    ch.append(entry("file list", "ifFileList", obj(("version", 1), ("handleName", "Data")),
+                    B4(LIST_X, LIST_Y + PATH_H, LIST_W, LIST_H - PATH_H), "Yes", "Show", "Always",
+                    remap=[("Data", PARAMS[CUR].handle), ENTER_REMAP]))
+    for p, _label, cx in NAV_KNOBS:
+        ch.append(entry(PARAMS[p].name, "ifKnobNav", obj(("version", 1), ("handleName", "Data")),
+                        B4(cx - COMP_W / 2, NAV_KNOB_Y - 62, COMP_W, COMP_H), "Yes", "Hide", "Always",
+                        remap=[("Data", PARAMS[p].handle), ENTER_REMAP]))
+    for label, p, by in NAV_BUTTONS:
+        ch.append(button_entry(label, PARAMS[p], 1, 1, NAV_BTN_X - 6, by - 6, "key.png", "key.png", 76 + 12, 44 + 12))
+        ch.append(hit_entry(label + " tap", PARAMS[p], 1, 1, NAV_BTN_X - 10, by - 10, 96, 84))
+    xs = [cx for _p, _l, cx in NAV_KNOBS]
+    qrects = [B4(xs[0] - COMP_W / 2 - 4, NAV_KNOB_Y - 62 - 4, xs[-1] - xs[0] + COMP_W + 8, COMP_H + 8)]
+    qmap = {13 + j: p for j, (p, _l, _x) in enumerate(NAV_KNOBS)}
+    return ch, qrects, qmap
+
+
+def nav_actions():
+    return [action("Mouse Down", "Q-Link", "Data", ""), action("Enter Pressed", "Toggle Switch", "Enter", "")]
+
+
+def file_list_component():
+    children = [entry("focus", "Focus", focus_data("ffe22626"), B4(0, 0, LIST_W, LIST_H - PATH_H), "No", "Show",
+                      "WhenFocussed")]
+    return component_definition(nav_actions(), children, "00000000")
+
+
+def nav_knob_component():
+    kx = (COMP_W - KNOB_PX) // 2
+    children = [entry("focus", "Focus", focus_data("ffe22626"), B4(0, 0, COMP_W, COMP_H), "No", "Show", "WhenFocussed"),
+                entry("knob", "Knob", knob_filmstrip_data("knob.png", KNOB_FRAMES), B4(kx, 16, KNOB_PX, KNOB_PX), "No",
+                      "Show", "Always"),
+                entry("value", "Label", label_data("Value", VALUE_RED, 22.0, "horizontallyCentred verticallyCentred"),
+                      B4(0, 62 + 34 + 36, COMP_W, 24), "No", "Show", "Always")]
+    return component_definition(nav_actions(), children, "00000000")
+
+
 def build(out_dir, preview_dir=None):
     os.makedirs(out_dir, exist_ok=True)
     for f in os.listdir(out_dir):
@@ -473,9 +591,13 @@ def build(out_dir, preview_dir=None):
     render_led(True).save(os.path.join(out_dir, "led_on.png"))
     render_led(False).save(os.path.join(out_dir, "led_off.png"))
     render_hit().save(os.path.join(out_dir, "hit_area.png"))
+    render_key().save(os.path.join(out_dir, "key.png"))
+    render_highlight().save(os.path.join(out_dir, "list_select.png"))
+    render_icons().save(os.path.join(out_dir, "list_icons.png"))
 
     defs = [("ifKnob", knob_component("knob overlay")), ("ifKnobBi", knob_component("knob overlay bipolar")),
-            ("ifKnobMenu", knob_component("menu overlay")), ("ifKnobPlain", knob_component_plain("knob overlay")),
+            ("ifKnobMenu", knob_component("menu overlay")),
+            ("ifFileList", file_list_component()), ("ifKnobNav", nav_knob_component()),
             ("knob overlay", overlay_component("KnobOverlay", knob_overlay_data(False), "ff1e1d1e")),
             ("knob overlay bipolar", overlay_component("KnobOverlay", knob_overlay_data(True), "ff1e1d1e")),
             ("menu overlay", overlay_component("MenuOverlay", menu_overlay_data(), "ff1e1d1e"))]
@@ -507,6 +629,11 @@ def build(out_dir, preview_dir=None):
                 os.makedirs(preview_dir, exist_ok=True)
                 img.save(os.path.join(preview_dir, "bg_%d_%d.png" % (ti + 1, si + 1)))
 
+    # discrete steps for the navigation controls: the data wheel and the Q-Links move one step at a time
+    menus[CUR] = [str(i + 1) for i in range(512)]
+    menus[PAGE] = [str(i + 1) for i in range(64)]
+    menus[LETTER] = ["#"] + [chr(65 + i) for i in range(26)]
+    menus[DRIVE] = [str(i + 1) for i in range(16)]
     page = obj(("version", 1),
                ("componentDefinitions", obj(("version", 2), ("importFiles", []),
                                             ("localComponentDefinitions", [obj(("key", k), ("value", v)) for k, v in defs]))),

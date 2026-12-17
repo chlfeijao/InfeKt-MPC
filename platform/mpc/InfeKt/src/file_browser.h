@@ -1,0 +1,255 @@
+// SPDX-License-Identifier: GPL-3.0-only
+//
+// Infekted TI: the patch browser's model, a small file manager in the style of Windows Explorer.
+//
+//   DRIVES                      the plugin's own banks (INFEKTED) and every volume the MPC mounted
+//     <drive>/<folders...>      ".." first, then the sub-folders, then the .syx files
+//       <file>.syx              ".." first, then the file's patches ("001 Name")
+//
+// One cursor moves through the list one item at a time (the data wheel, or the SCROLL Q-Link);
+// ENTER opens the item under the cursor (a drive, a folder, a file) or loads it (a patch); ".." and
+// BACK go up one level and put the cursor back on the item you came from. PAGE jumps 8 items,
+// A-Z jumps to the first item starting with a letter, DRIVE jumps to a drive's top folder.
+//
+// The list is shown 8 rows at a time (a window that follows the cursor). Everything here runs on the
+// browser's worker thread; view() is copied out under the owner's lock for the UI thread.
+
+#pragma once
+
+#include <string>
+#include <vector>
+
+#include "syx_browser.h"
+
+namespace syx {
+
+constexpr int kRows = 8;
+constexpr int kMaxCursor = 512;   // steps of the cursor parameter (the longest list shown)
+
+enum class Icon : int { None = 0, Up = 1, Drive = 2, Folder = 3, File = 4, Patch = 5 };
+
+constexpr size_t kTextMax = 31;   // the longest value text the framework hands the MPC
+
+// Shorten a name to kTextMax characters, keeping its end (".syx", a patch number) readable.
+inline std::string fitMiddle(const std::string& s)
+{
+    if (s.size() <= kTextMax) return s;
+    const size_t tail = 9;
+    return s.substr(0, kTextMax - tail - 2) + ".." + s.substr(s.size() - tail);
+}
+
+// Shorten a path, keeping its end (where you are).
+inline std::string fitEnd(const std::string& s)
+{
+    if (s.size() <= kTextMax) return s;
+    return ".." + s.substr(s.size() - (kTextMax - 2));
+}
+
+struct View
+{
+    std::string rows[kRows];
+    Icon icons[kRows] = {};
+    int highlight = kRows;         // the cursor's row in the window, kRows: none
+    std::string path, status;
+    int cursor = 0, count = 0;
+};
+
+class FileBrowser
+{
+public:
+    explicit FileBrowser(std::string contentSyx) : contentSyx_(std::move(contentSyx)) {}
+
+    void rescan()
+    {
+        drives_ = findDrives(contentSyx_);
+        if (level_ != Level::Root && driveIdx_ >= (int)drives_.size()) level_ = Level::Root;
+        reopen(currentName());
+    }
+
+    // ENTER on the item under the cursor. Returns the patch to load, or nullptr.
+    const Slot* enter()
+    {
+        if (items_.empty()) return nullptr;
+        const Item it = items_[(size_t)cursor_];
+        switch (it.icon)
+        {
+            case Icon::Up: back(); return nullptr;
+            case Icon::Drive: driveIdx_ = it.index; dir_.clear(); level_ = Level::Folder; reopen(""); return nullptr;
+            case Icon::Folder: dir_ = join(dir_, it.name); reopen(""); return nullptr;
+            case Icon::File:
+            {
+                file_ = it.name;
+                std::vector<uint8_t> bytes;
+                slots_.clear();
+                if (readAll(drivePath() + "/" + join(dir_, file_), bytes)) slots_ = parse(bytes);
+                level_ = Level::File;
+                reopen("");
+                return nullptr;
+            }
+            case Icon::Patch: return &slots_[(size_t)it.index];
+            default: return nullptr;
+        }
+    }
+
+    void back()
+    {
+        std::string from;
+        if (level_ == Level::File) { from = file_; level_ = Level::Folder; slots_.clear(); }
+        else if (level_ == Level::Folder && !dir_.empty())
+        {
+            const size_t k = dir_.rfind('/');
+            from = k == std::string::npos ? dir_ : dir_.substr(k + 1);
+            dir_ = k == std::string::npos ? std::string() : dir_.substr(0, k);
+        }
+        else if (level_ == Level::Folder)
+        {
+            from = drives_.empty() ? std::string() : drives_[(size_t)driveIdx_].label;
+            level_ = Level::Root;
+        }
+        else return;
+        reopen(from);
+    }
+
+    void setCursor(int c) { cursor_ = clampCursor(c); follow(); }
+    void page(int p) { setCursor(p * kRows); }
+    void letter(int l)   // 0 '#', 1..26 'A'..'Z'
+    {
+        int best = -1;
+        for (int i = 0; i < (int)items_.size(); ++i)
+        {
+            if (items_[(size_t)i].icon == Icon::Up) continue;
+            const int k = letterOf(items_[(size_t)i]);
+            if (k == l) { best = i; break; }
+            if (k > l && best < 0) best = i;
+        }
+        if (best >= 0) setCursor(best);
+    }
+    void jumpToDrive(int d)
+    {
+        if (drives_.empty()) return;
+        driveIdx_ = d < (int)drives_.size() ? d : (int)drives_.size() - 1;
+        dir_.clear();
+        level_ = Level::Folder;
+        reopen("");
+    }
+
+    int cursor() const { return cursor_; }
+    int pageOf() const { return cursor_ / kRows; }
+    int letterAtCursor() const { return items_.empty() ? 0 : letterOf(items_[(size_t)cursor_]); }
+    int driveIndex() const { return level_ == Level::Root ? 0 : driveIdx_; }
+
+    View view() const
+    {
+        View v;
+        v.cursor = cursor_;
+        v.count = (int)items_.size();
+        for (int r = 0; r < kRows; ++r)
+        {
+            const int i = top_ + r;
+            if (i >= (int)items_.size()) continue;
+            v.rows[r] = fitMiddle(items_[(size_t)i].label);
+            v.icons[r] = items_[(size_t)i].icon;
+            if (i == cursor_) v.highlight = r;
+        }
+        if (level_ == Level::Root) v.path = "DRIVES";
+        else
+        {
+            v.path = drives_.empty() ? std::string("?") : drives_[(size_t)driveIdx_].label;
+            if (!dir_.empty()) v.path += "/" + dir_;
+            if (level_ == Level::File) v.path += "/" + file_;
+        }
+        v.path = fitEnd(v.path);
+        char buf[64];
+        const int shown = (int)items_.size() - (hasUp() ? 1 : 0);
+        const char* what = level_ == Level::Root ? "drives" : level_ == Level::File ? "patches" : "items";
+        if (items_.empty()) std::snprintf(buf, sizeof buf, "No drives: press RESCAN");
+        else if (shown == 0) std::snprintf(buf, sizeof buf, "Empty folder");
+        else std::snprintf(buf, sizeof buf, "%d / %d   %d %s", cursor_ + 1, (int)items_.size(), shown, what);
+        v.status = buf;
+        return v;
+    }
+
+private:
+    enum class Level { Root, Folder, File };
+    struct Item { Icon icon; std::string name, label; int index; };
+
+    static std::string join(const std::string& a, const std::string& b) { return a.empty() ? b : a + "/" + b; }
+    bool hasUp() const { return !items_.empty() && items_[0].icon == Icon::Up; }
+    std::string drivePath() const { return drives_.empty() ? std::string() : drives_[(size_t)driveIdx_].path; }
+    std::string currentName() const
+    {
+        if (items_.empty()) return std::string();
+        return items_[(size_t)cursor_].name;
+    }
+
+    static int letterOf(const Item& it)
+    {
+        std::string n = it.name;
+        if (it.icon == Icon::Patch && n.size() > 4) n = n.substr(4);   // "001 Name"
+        for (char c : n)
+        {
+            if (c == ' ') continue;
+            if (c >= 'a' && c <= 'z') return c - 'a' + 1;
+            if (c >= 'A' && c <= 'Z') return c - 'A' + 1;
+            return 0;
+        }
+        return 0;
+    }
+
+    int clampCursor(int c) const
+    {
+        if (items_.empty()) return 0;
+        return c < 0 ? 0 : (c >= (int)items_.size() ? (int)items_.size() - 1 : c);
+    }
+
+    void follow()
+    {
+        if (cursor_ < top_) top_ = cursor_;
+        if (cursor_ >= top_ + kRows) top_ = cursor_ - kRows + 1;
+        if (top_ < 0) top_ = 0;
+    }
+
+    // Rebuild the list for the current place; put the cursor on `select` if it is there.
+    void reopen(const std::string& select)
+    {
+        items_.clear();
+        if (level_ == Level::Root)
+        {
+            for (int d = 0; d < (int)drives_.size() && d < kMaxCursor; ++d)
+                items_.push_back({Icon::Drive, drives_[(size_t)d].label, drives_[(size_t)d].label, d});
+        }
+        else if (level_ == Level::Folder)
+        {
+            items_.push_back({Icon::Up, "..", "..", 0});
+            std::vector<std::string> dirs, files;
+            listFolder(dir_.empty() ? drivePath() : drivePath() + "/" + dir_, dirs, files);
+            for (const std::string& n : dirs)
+                if ((int)items_.size() < kMaxCursor) items_.push_back({Icon::Folder, n, n, 0});
+            for (const std::string& n : files)
+                if ((int)items_.size() < kMaxCursor) items_.push_back({Icon::File, n, n, 0});
+        }
+        else
+        {
+            items_.push_back({Icon::Up, "..", "..", 0});
+            for (int i = 0; i < (int)slots_.size() && (int)items_.size() < kMaxCursor; ++i)
+                items_.push_back({Icon::Patch, slots_[(size_t)i].name, slots_[(size_t)i].name, i});
+        }
+        cursor_ = hasUp() && items_.size() > 1 ? 1 : 0;   // the first real item, as Explorer does
+        if (!select.empty())
+            for (int i = 0; i < (int)items_.size(); ++i)
+                if (items_[(size_t)i].name == select && items_[(size_t)i].icon != Icon::Up) { cursor_ = i; break; }
+        top_ = 0;
+        follow();
+    }
+
+    std::string contentSyx_;
+    std::vector<Drive> drives_;
+    Level level_ = Level::Root;
+    int driveIdx_ = 0;
+    std::string dir_, file_;
+    std::vector<Slot> slots_;
+    std::vector<Item> items_;
+    int cursor_ = 0, top_ = 0;
+};
+
+} // namespace syx

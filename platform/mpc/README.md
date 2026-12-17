@@ -77,6 +77,10 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   (FX 1, FX 2, SHIMMER) e BROWSER. Os LEDs no título da primeira seção trocam a sub-página.
 - Cada seção é uma fileira de Q-Links (Bank Direction RowTopDown): no Key 61, tocar um knob leva a
   seção dele para os 4 Q-Links.
-- BROWSER: lista a pasta `Content/Syx` do plugin (bancos de fábrica) e cada volume em `/media`, `/mnt` e
-  `/run/media`; procura `.syx` em até 5 níveis de pasta (máx. 1024 arquivos). Girar PATCH carrega o
-  patch na hora; LOAD recarrega; RESCAN relê os drives. Tudo roda numa thread própria, nunca no áudio.
+- BROWSER: gerenciador de arquivos no estilo Windows Explorer. Raiz = DRIVES (a pasta `Content/Syx` do
+  plugin como "INFEKTED" e cada volume em `/media`, `/mnt`, `/run/media`); dentro: "..", pastas, arquivos
+  `.syx`; dentro de um `.syx`: "..", os patches. O data wheel move o cursor um item por clique (passos
+  discretos via `replacementStrings`); o push (Enter) ou OPEN abre/carrega; ".." ou BACK sobe e volta o
+  cursor ao item de onde veio. Q-Links: SCROLL (1 item), PAGE (8 itens), A-Z, DRIVE. Lista com até 512
+  itens por pasta; 8 linhas visíveis (parâmetros Row 1-8 cujo texto é a linha). Tudo roda numa thread
+  própria, nunca no áudio.
