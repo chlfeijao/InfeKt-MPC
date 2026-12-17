@@ -8,6 +8,14 @@
 //     the checksum is the low 7 bits of the sum of bytes 5..264 (some editors add 0x54: also taken);
 //   * optionally followed by InfeKt's shimmer extension for the same bank/program:
 //     F0 7D 49 58 ver bank prog n <n bytes: 8 values, 12 routes, W GLIDE> checksum F7;
+//   * a Virus TI / TI2 / Snow single: F0 00 20 33 01 dd 10 bank prog <256 bytes, pages A+B> cs1
+//     <256 bytes, pages C+D> cs2 F7 (524 bytes). Pages A+B use the A/B/C layout, so they are what the
+//     engine plays; pages C+D (TI-only: wavetable / hypersaw / grain oscillator models, TI effects,
+//     extra matrix destinations) have no equivalent and are dropped. TI patches from OS "D2" on keep
+//     the arpeggiator mode in page B 15 instead of B 1: it is moved back. The version byte becomes
+//     C's (7), so the engine reads the patch with the classic rules.
+//   * the same frames inside a Standard MIDI File (.mid, as Virus Control saves banks): a sysex event
+//     there is F0 <length as a variable-length number> <data ... F7>; the length is skipped.
 //   * or a raw file of 256-byte patches (no F0), up to 128 of them.
 //   Multi dumps and other frames are skipped. A file holds at most 128 singles here.
 //
@@ -69,7 +77,21 @@ inline bool endsWithSyx(const std::string& n)
     if (n.size() < 5) return false;
     std::string e = n.substr(n.size() - 4);
     for (char& c : e) c = (char)((c >= 'A' && c <= 'Z') ? c + 32 : c);
-    return e == ".syx";
+    return e == ".syx" || e == ".mid";
+}
+
+constexpr uint8_t kVersionC = 7;
+constexpr uint8_t kVersionD2 = 0x0C;
+
+// A single's 256 bytes as the engine plays them, from a classic (267-byte) or TI (524-byte) frame.
+inline void singleFromFrame(const std::vector<uint8_t>& f, uint8_t* patch)
+{
+    std::memcpy(patch, &f[9], kPatchBytes);
+    if (f.size() == 524)
+    {
+        if (patch[0] >= kVersionD2) patch[128 + 1] = patch[128 + 15];   // arp mode: TI page B 15 -> B 1
+        patch[0] = kVersionC;
+    }
 }
 
 inline bool isDir(const std::string& p)
@@ -186,10 +208,11 @@ inline std::vector<Slot> parse(const std::vector<uint8_t>& data)
         bool active = false;
         auto frameDone = [&](size_t endOffset) {
             (void)endOffset;
-            if (f.size() == 267 && f[1] == 0x00 && f[2] == 0x20 && f[3] == 0x33 && f[4] == 0x01 && f[6] == 0x10)
+            if ((f.size() == 267 || f.size() == 524) && f[1] == 0x00 && f[2] == 0x20 && f[3] == 0x33 && f[4] == 0x01 &&
+                f[6] == 0x10)
             {
                 Slot s;
-                std::memcpy(s.patch, &f[9], kPatchBytes);
+                singleFromFrame(f, s.patch);
                 std::memcpy(s.ext, kExtDefaults, kExtBytes);
                 s.name = std::to_string(((unsigned)f[7] << 8) | f[8]);   // key, replaced below
                 slots.push_back(s);
@@ -216,7 +239,20 @@ inline std::vector<Slot> parse(const std::vector<uint8_t>& data)
         for (size_t i = 0; i < data.size() && (int)slots.size() < kMaxSlots; ++i)
         {
             const uint8_t c = data[i];
-            if (c == 0xF0) { f.clear(); f.push_back(c); active = true; }
+            if (c == 0xF0)
+            {
+                f.clear();
+                f.push_back(c);
+                active = true;
+                // inside a .mid file: F0 is followed by the event length (variable-length: bytes with the top
+                // bit set, then one without). A plain dump goes on with a manufacturer id (< 0x80).
+                if (i + 1 < data.size() && (data[i + 1] & 0x80))
+                {
+                    size_t j = i + 1;
+                    while (j < data.size() && (data[j] & 0x80) && j - i < 5) ++j;
+                    i = j;   // the last length byte (top bit clear) is skipped by the loop's ++i
+                }
+            }
             else if (active && c == 0xF7) { f.push_back(c); frameDone(i); active = false; }
             else if (active && c >= 0xF8) continue;            // realtime bytes inside a dump
             else if (active && (c & 0x80)) active = false;     // a status byte ends a broken frame
@@ -246,7 +282,7 @@ inline std::vector<Slot> parse(const std::vector<uint8_t>& data)
     }
     for (size_t i = 0; i < slots.size(); ++i)
     {
-        char num[8];
+        char num[16];
         std::snprintf(num, sizeof num, "%03d ", (int)i + 1);
         slots[i].name = std::string(num) + patchName(slots[i].patch);
     }
