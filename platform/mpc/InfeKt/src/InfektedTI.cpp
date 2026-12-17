@@ -23,7 +23,8 @@
 // row's text (a row's value changes whenever its text does, so the MPC redraws it). Loading a patch
 // sets every patch parameter (telling the host) and hands the whole patch to the audio thread like a
 // state load. Only changes made on the screen or the Q-Links (delivered on the audio thread) browse;
-// a project or program load never opens a file.
+// a project or program load never opens a file. IMPORT copies the open bank (or the .syx file under
+// the cursor) into the user banks on the SSD (user_banks.h); they show up as the USER BANKS drive.
 //
 // Blocks: the engine renders 128 frames at a time (SY_BLOCK), the MPC's default block. Other host
 // block sizes (32..512) go through a small output FIFO; at 128 nothing is buffered.
@@ -106,6 +107,8 @@ public:
                                                           ("Icon " + std::to_string(r + 1)).c_str(), 0, 5, 0)));
         pathParam_   = addParam(hidden(mpc::intParam("brPath", "Path", 0, kGenRange - 1, 0)));
         statusParam_ = addParam(hidden(mpc::intParam("brStatus", "Status", 0, kGenRange - 1, 0)));
+        // 0.4.0: added last, so the indices of 0.3.x projects stay where they were
+        importParam_ = addParam(mpc::boolParam("brImport", "Import", false));
 
         // ---- the factory banks as programs ------------------------------------------------------
         for (int p = 0; p < kNumFactory; ++p)
@@ -244,6 +247,7 @@ public:
         else if (index == enterParam_) enterCount_.fetch_add(1, std::memory_order_release);
         else if (index == backParam_) backCount_.fetch_add(1, std::memory_order_release);
         else if (index == rescanParam_) rescanCount_.fetch_add(1, std::memory_order_release);
+        else if (index == importParam_) importCount_.fetch_add(1, std::memory_order_release);
         else return;
         received_.fetch_add(1, std::memory_order_relaxed);
     }
@@ -437,12 +441,13 @@ private:
         workerTid_ = pthread_self();
         workerRunning_.store(true, std::memory_order_release);
         fb.rescan();
-        unsigned seen[kNavCount], enters = 0, backs = 0, rescans = 0;
+        unsigned seen[kNavCount], enters = 0, backs = 0, rescans = 0, imports = 0;
         auto sync = [&] {
             for (int k = 0; k < kNavCount; ++k) seen[k] = navSeq_[k].load(std::memory_order_acquire);
             enters = enterCount_.load(std::memory_order_acquire);
             backs = backCount_.load(std::memory_order_acquire);
             rescans = rescanCount_.load(std::memory_order_acquire);
+            imports = importCount_.load(std::memory_order_acquire);
         };
         sync();
         publish(fb, true);
@@ -451,7 +456,7 @@ private:
             if (resync_.exchange(false, std::memory_order_acq_rel)) sync();
             bool changed = false;
             const unsigned rs = rescanCount_.load(std::memory_order_acquire);
-            if (rs != rescans) { rescans = rs; fb.rescan(); changed = true; }
+            if (rs != rescans) { rescans = rs; fb.clearNote(); fb.rescan(); changed = true; }
             // navigation first (drive, letter, page, cursor), then BACK, then OPEN: "turn, then push"
             static const int order[kNavCount] = {kNavDrive, kNavLetter, kNavPage, kNavCursor};
             for (int k : order)
@@ -461,6 +466,7 @@ private:
                 seen[k] = q;
                 const int v = navVal_[k].load(std::memory_order_relaxed);
                 if (v == lastPub_[k]) continue;          // the host echoing what the browser showed
+                fb.clearNote();
                 switch (k)
                 {
                     case kNavCursor: fb.setCursor(v); break;
@@ -471,11 +477,21 @@ private:
                 changed = true;
             }
             const unsigned bk = backCount_.load(std::memory_order_acquire);
-            for (; backs != bk; ++backs) { fb.back(); changed = true; }
+            for (; backs != bk; ++backs) { fb.clearNote(); fb.back(); changed = true; }
             const unsigned en = enterCount_.load(std::memory_order_acquire);
             for (; enters != en; ++enters)
             {
+                fb.clearNote();
                 if (const syx::Slot* sl = fb.enter()) loadSlot(*sl);
+                changed = true;
+            }
+            // IMPORT last: it acts on where the turns and pushes above left the cursor
+            const unsigned im = importCount_.load(std::memory_order_acquire);
+            if (im != imports)
+            {
+                imports = im;                       // one import for a burst of presses
+                publishNote(fb, "Importing...");
+                fb.importBank();
                 changed = true;
             }
             if (changed || received_.load(std::memory_order_relaxed) != shownReceived_) publish(fb, false);
@@ -489,6 +505,25 @@ private:
         if (getInt(i) == (int)plain) return;
         set(i, plain);
         notifyHostParameterChanged(i);
+    }
+
+    // Show a message on the status line at once (before a slow step such as writing a bank).
+    void publishNote(const syx::FileBrowser& fb, const char* text)
+    {
+        syx::View v = fb.view();
+        v.status = text;
+        syx::View old;
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            old = shown_;
+            shown_.status = v.status;
+        }
+        if (old.status != v.status)
+        {
+            gen_ = (gen_ + 1) % kGenRange;
+            set(statusParam_, (float)gen_);
+            notifyHostParameterChanged(statusParam_);
+        }
     }
 
     // Show the browser's state: only what changed is sent to the host.
@@ -573,7 +608,7 @@ private:
 
     int nameParam_ = 0, maxVoicesParam_ = 0;
     int curParam_ = 0, pageParam_ = 0, letterParam_ = 0, driveParam_ = 0, enterParam_ = 0, backParam_ = 0,
-        rescanParam_ = 0, hiParam_ = 0, pathParam_ = 0, statusParam_ = 0;
+        rescanParam_ = 0, hiParam_ = 0, pathParam_ = 0, statusParam_ = 0, importParam_ = 0;
     int rowParam_[syx::kRows] = {}, iconParam_[syx::kRows] = {};
 
     // browser (worker thread; the shown view is also read by formatValue on the UI thread)
@@ -581,7 +616,7 @@ private:
     std::atomic<bool> quit_{false};
     std::atomic<int> navVal_[kNavCount] = {};
     std::atomic<unsigned> navSeq_[kNavCount] = {};
-    std::atomic<unsigned> enterCount_{0}, backCount_{0}, rescanCount_{0}, received_{0};
+    std::atomic<unsigned> enterCount_{0}, backCount_{0}, rescanCount_{0}, importCount_{0}, received_{0};
     std::atomic<bool> resync_{false}, workerRunning_{false};
     pthread_t workerTid_{};
     int lastPub_[kNavCount] = {-1, -1, -1, -1};

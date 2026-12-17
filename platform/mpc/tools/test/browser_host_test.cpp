@@ -35,8 +35,12 @@ int main(int,char**argv){
   ui(195,5/63.f); show("PAGE pot -> 6");
   ui(196,8/26.f); show("A-Z pot -> H");
   push(); ms(100); printf("LOADED: %s\n", disp(192).c_str());
+  ui(220,1.f); ms(300); show("IMPORT (bank open)");
+  ui(220,0.f); ms(300); show("IMPORT again (same bank)");
   ui(199,1.f); show("BACK");
   ui(197,0); show("DRIVE pot -> 1");
+  push(); show("push (open USER BANKS)");
+  push(); show("push (open the imported bank)");
   stop=true; audio.join(); echoer.join();
   e->dispatcher(e,effMainsChanged,0,0,0,0); e->dispatcher(e,effClose,0,0,0,0); printf("closed\n");
 }

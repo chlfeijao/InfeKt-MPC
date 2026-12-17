@@ -84,3 +84,10 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   cursor ao item de onde veio. Q-Links: SCROLL (1 item), PAGE (8 itens), A-Z, DRIVE. Lista com até 512
   itens por pasta; 8 linhas visíveis (parâmetros Row 1-8 cujo texto é a linha). Tudo roda numa thread
   própria, nunca no áudio.
+- IMPORT (0.4.0): copia o banco aberto (ou o `.syx` sob o cursor) inteiro, até 128 sons, para
+  `<SSD>/INFECTED TI FAV/USER BANKS/<nome>.syx`. A pasta é a primeira que já existir num drive; senão é
+  criada no drive de onde veio o arquivo (ou, para os bancos de fábrica, no primeiro drive com "SSD" no
+  nome). Grava como singles padrão de Virus C (banco A, programas 0-127) mais o frame de shimmer do
+  InfeKt quando houver; patches de Virus TI ficam como o motor os toca (páginas A/B), o original não é
+  tocado. Gravação atômica (arquivo temporário oculto, fsync, leitura de conferência, rename). Os bancos
+  importados aparecem na raiz como o drive "USER BANKS". Importar de novo o mesmo banco não duplica.

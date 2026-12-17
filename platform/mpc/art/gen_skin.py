@@ -42,6 +42,7 @@ TABLES = os.path.join(PLUG, "src", "infekt_tables.h")
 NAME, MAXV, CUR, PAGE, LETTER, DRIVE, ENTER, BACK, RESCAN, HILITE = range(192, 202)
 ROW0, ICON0 = 202, 210
 PATH, STATUS = 218, 219
+IMPORT = 220
 NROWS = 8
 
 
@@ -77,6 +78,7 @@ def load_params():
     params += [P(ROW0 + r, "Row %d" % (r + 1), 0, 1023, 0, None) for r in range(NROWS)]
     params += [P(ICON0 + r, "Icon %d" % (r + 1), 0, 5, 0, None) for r in range(NROWS)]
     params += [P(PATH, "Path", 0, 1023, 0, None), P(STATUS, "Status", 0, 1023, 0, None)]
+    params += [P(IMPORT, "Import", 0, 1, 0, None)]
     assert [p.index for p in params] == list(range(len(params)))
     return params
 
@@ -303,7 +305,7 @@ def draw_section(img, d, i, sec, sel_names):
         rp.draw_text(d, (bx + 29, y + 194 + 30 + 13), b[1], rp.font("bold", 14), rp.WHITE)
 
 
-# ---- the browser: a file list on a big LCD, OPEN / BACK / RESCAN keys, four navigation knobs ---------
+# ---- the browser: a file list on a big LCD, OPEN / BACK / RESCAN / IMPORT keys, four navigation knobs ---------
 LIST_X, LIST_Y, LIST_W, LIST_H = 84, 136, 860, 316
 PATH_H = 34                    # the inverse title strip with the path
 ROWS_Y = LIST_Y + 42           # first row
@@ -312,7 +314,7 @@ STATUS_Y = ROWS_Y + NROWS * ROW_H + 6
 ICON_PX = 24
 NAV_KNOBS = [(CUR, "SCROLL", 214), (PAGE, "PAGE", 414), (LETTER, "A - Z", 614), (DRIVE, "DRIVE", 814)]
 NAV_KNOB_Y = 526
-NAV_BUTTONS = [("OPEN", ENTER, 162), ("BACK", BACK, 272), ("RESCAN", RESCAN, 382)]
+NAV_BUTTONS = [("OPEN", ENTER, 140), ("BACK", BACK, 230), ("RESCAN", RESCAN, 320), ("IMPORT", IMPORT, 410)]
 NAV_BTN_X = 1040
 LCD_BG_HEX = "ff%02x%02x%02x" % rp.LCD_BG
 
@@ -329,7 +331,7 @@ def draw_browser(img, d):
         rp.draw_text(d, (cx, NAV_KNOB_Y + 34 + 28), label, rp.font("bold", 17), rp.WHITE)
     for label, _p, by in NAV_BUTTONS:
         rp.button(img, d, NAV_BTN_X, by, 76, 44, label)
-    hints = [("WHEEL", "one item"), ("PUSH", "open / load"), ("OPEN", "same as push"), ("BACK", "folder up")]
+    hints = [("WHEEL", "one item"), ("PUSH", "open / load"), ("BACK", "folder up"), ("IMPORT", "bank to SSD")]
     for i, (k, t) in enumerate(hints):
         y = 500 + i * 26
         rp.draw_text(d, (1000, y), k, rp.font("bold", 15), rp.RED, anchor="lm")

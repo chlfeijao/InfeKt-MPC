@@ -19175,7 +19175,7 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1034 156 88 56"
+                                "bounds": "1034 134 88 56"
                             }
                         },
                         {
@@ -19209,7 +19209,7 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1030 152 96 84"
+                                "bounds": "1030 130 96 84"
                             }
                         },
                         {
@@ -19243,7 +19243,7 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1034 266 88 56"
+                                "bounds": "1034 224 88 56"
                             }
                         },
                         {
@@ -19277,7 +19277,7 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1030 262 96 84"
+                                "bounds": "1030 220 96 84"
                             }
                         },
                         {
@@ -19311,7 +19311,7 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1034 376 88 56"
+                                "bounds": "1034 314 88 56"
                             }
                         },
                         {
@@ -19345,7 +19345,75 @@
                                 "showWhenDataModelInvalid": "Show",
                                 "whenVisible": "Always",
                                 "boundsType": "Absolute",
-                                "bounds": "1030 372 96 84"
+                                "bounds": "1030 310 96 84"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "IMPORT",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "key.png",
+                                    "offImage": "key.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 1,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 220"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "1034 404 88 56"
+                            }
+                        },
+                        {
+                            "version": 2,
+                            "componentData": {
+                                "version": 1,
+                                "name": "IMPORT tap",
+                                "type": "Button",
+                                "data": {
+                                    "version": 2,
+                                    "onImage": "hit_area.png",
+                                    "offImage": "hit_area.png",
+                                    "buttonId": 1,
+                                    "numButtonsInGroup": 1,
+                                    "handleName": "Data",
+                                    "gestureBehaviour": "Instant"
+                                }
+                            },
+                            "handle remapping": {
+                                "version": 1,
+                                "map": [
+                                    {
+                                        "key": "Data",
+                                        "value": "Parameter 220"
+                                    }
+                                ]
+                            },
+                            "bounds": {
+                                "version": 1,
+                                "acceptsHWFocus": "No",
+                                "showWhenDataModelInvalid": "Show",
+                                "whenVisible": "Always",
+                                "boundsType": "Absolute",
+                                "bounds": "1030 400 96 84"
                             }
                         }
                     ]

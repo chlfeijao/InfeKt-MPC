@@ -2,7 +2,8 @@
 //
 // Infekted TI: the patch browser's model, a small file manager in the style of Windows Explorer.
 //
-//   DRIVES                      the plugin's own banks (INFEKTED) and every volume the MPC mounted
+//   DRIVES                      USER BANKS (once a bank was imported), the plugin's own banks
+//                               (INFEKTED) and every volume the MPC mounted
 //     <drive>/<folders...>      ".." first, then the sub-folders, then the .syx files
 //       <file>.syx              ".." first, then the file's patches ("001 Name")
 //
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include "syx_browser.h"
+#include "user_banks.h"
 
 namespace syx {
 
@@ -61,10 +63,76 @@ public:
 
     void rescan()
     {
+        const std::string here = drivePath();
         drives_ = findDrives(contentSyx_);
-        if (level_ != Level::Root && driveIdx_ >= (int)drives_.size()) level_ = Level::Root;
+        dataRoot_ = findDataRoot(drives_, contentSyx_);
+        userBanks_ = userBanksIn(dataRoot_);
+        if (!userBanks_.empty()) drives_.insert(drives_.begin(), Drive{kUserBanksLabel, userBanks_});
+        int found = -1;
+        for (int d = 0; d < (int)drives_.size(); ++d)
+            if (drives_[(size_t)d].path == here) { found = d; break; }
+        if (level_ != Level::Root)
+        {
+            if (found < 0) level_ = Level::Root;
+            else driveIdx_ = found;
+        }
         reopen(currentName());
     }
+
+    // IMPORT: copy the whole bank (the open file, or the file under the cursor) into USER BANKS.
+    // Returns what happened, for the status line.
+    std::string importBank()
+    {
+        std::string file;
+        std::vector<Slot> slots;
+        if (level_ == Level::File) { file = file_; slots = slots_; }
+        else if (level_ == Level::Folder && !items_.empty() && items_[(size_t)cursor_].icon == Icon::File)
+        {
+            file = items_[(size_t)cursor_].name;
+            std::vector<uint8_t> bytes;
+            if (readAll(drivePath() + "/" + join(dir_, file), bytes)) slots = parse(bytes);
+        }
+        else return note_ = "Select a .syx file to import";
+        if (drives_[(size_t)driveIdx_].label == kUserBanksLabel) return note_ = "Already a user bank";
+        if (slots.empty()) return note_ = "No patches in this file";
+
+        std::string err;
+        std::string root = dataRoot_;
+        if (root.empty())
+        {
+            const std::string drive = chooseDataDrive(drives_, contentSyx_, drivePath());
+            if (drive.empty()) return note_ = "No drive to write to";
+            root = drive + "/" + kDataFolder;
+            if (!makeDir(root, err)) return note_ = fitMiddle("WRITE FAILED: " + err);
+        }
+        std::string banks = userBanksIn(root);
+        if (banks.empty())
+        {
+            banks = root + "/" + kUserBanksFolder;
+            if (!makeDir(banks, err)) return note_ = fitMiddle("WRITE FAILED: " + err);
+        }
+
+        std::string base = file;
+        const size_t dot = base.rfind('.');
+        if (dot != std::string::npos && dot > 0) base = base.substr(0, dot);
+        base = cleanFileName(base);
+        const std::vector<uint8_t> bytes = encodeBank(slots);
+        std::vector<uint8_t> existing;
+        if (readAll(banks + "/" + base + ".syx", existing) && existing == bytes)
+            return note_ = fitMiddle("Already imported: " + base);
+        const std::string name = freeName(banks, base);
+        err = writeFileAtomic(banks, name, bytes);
+        if (!err.empty()) return note_ = fitMiddle("WRITE FAILED: " + err);
+
+        rescan();
+        char buf[64];
+        std::snprintf(buf, sizeof buf, "IMPORTED %d > USER BANKS", (int)slots.size());
+        lastImported_ = banks + "/" + name;
+        return note_ = buf;
+    }
+
+    const std::string& lastImported() const { return lastImported_; }
+    void clearNote() { note_.clear(); }
 
     // ENTER on the item under the cursor. Returns the patch to load, or nullptr.
     const Slot* enter()
@@ -165,7 +233,7 @@ public:
         if (items_.empty()) std::snprintf(buf, sizeof buf, "No drives: press RESCAN");
         else if (shown == 0) std::snprintf(buf, sizeof buf, "Empty folder");
         else std::snprintf(buf, sizeof buf, "%d/%d  %d %s", cursor_ + 1, (int)items_.size(), shown, what);
-        v.status = buf;
+        v.status = note_.empty() ? std::string(buf) : note_;
         return v;
     }
 
@@ -243,6 +311,7 @@ private:
     }
 
     std::string contentSyx_;
+    std::string dataRoot_, userBanks_, note_, lastImported_;
     std::vector<Drive> drives_;
     Level level_ = Level::Root;
     int driveIdx_ = 0;
