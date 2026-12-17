@@ -164,7 +164,7 @@ public:
         const char* what = level_ == Level::Root ? "drives" : level_ == Level::File ? "patches" : "items";
         if (items_.empty()) std::snprintf(buf, sizeof buf, "No drives: press RESCAN");
         else if (shown == 0) std::snprintf(buf, sizeof buf, "Empty folder");
-        else std::snprintf(buf, sizeof buf, "%d / %d   %d %s", cursor_ + 1, (int)items_.size(), shown, what);
+        else std::snprintf(buf, sizeof buf, "%d/%d  %d %s", cursor_ + 1, (int)items_.size(), shown, what);
         v.status = buf;
         return v;
     }

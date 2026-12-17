@@ -87,14 +87,16 @@ public:
         nameParam_ = addParam(hidden(mpc::intParam("patchName", "Patch", 0, kNameRange - 1, 0)));
         // ---- plugin settings (after the patch parameters: programs leave them alone) ----------
         maxVoicesParam_ = addParam(mpc::intParam("maxVoices", "Max Voices", 1, kMaxVoicesCap, kDefaultVoices));
-        // ---- the patch browser (UI state only: not automatable, never part of a program) -------------
-        curParam_    = addParam(hidden(mpc::intParam("brCursor", "Browse", 0, syx::kMaxCursor - 1, 0)));
-        pageParam_   = addParam(hidden(mpc::intParam("brPage", "Page", 0, syx::kMaxCursor / syx::kRows - 1, 0)));
-        letterParam_ = addParam(hidden(mpc::intParam("brLetter", "A-Z", 0, 26, 0)));
-        driveParam_  = addParam(hidden(mpc::intParam("brDrive", "Drive", 0, kMaxDrives - 1, 0)));
-        enterParam_  = addParam(hidden(mpc::boolParam("brEnter", "Open", false)));
-        backParam_   = addParam(hidden(mpc::boolParam("brBack", "Back", false)));
-        rescanParam_ = addParam(hidden(mpc::boolParam("brRescan", "Rescan", false)));
+        // ---- the patch browser (never part of a program). The controls the user moves (cursor, page, A-Z,
+        //      drive, open, back, rescan) are ordinary automatable parameters: the MPC's Q-Links and data
+        //      wheel are only known to drive those. What the browser shows (rows, icons, path) is hidden. ---
+        curParam_    = addParam(mpc::intParam("brCursor", "Browse", 0, syx::kMaxCursor - 1, 0));
+        pageParam_   = addParam(mpc::intParam("brPage", "Page", 0, syx::kMaxCursor / syx::kRows - 1, 0));
+        letterParam_ = addParam(mpc::intParam("brLetter", "A-Z", 0, 26, 0));
+        driveParam_  = addParam(mpc::intParam("brDrive", "Drive", 0, kMaxDrives - 1, 0));
+        enterParam_  = addParam(mpc::boolParam("brEnter", "Open", false));
+        backParam_   = addParam(mpc::boolParam("brBack", "Back", false));
+        rescanParam_ = addParam(mpc::boolParam("brRescan", "Rescan", false));
         hiParam_     = addParam(hidden(mpc::intParam("brHighlight", "Row Sel", 0, syx::kRows, syx::kRows)));
         for (int r = 0; r < syx::kRows; ++r)
             rowParam_[r] = addParam(hidden(mpc::intParam(("brRow" + std::to_string(r + 1)).c_str(),
@@ -143,7 +145,6 @@ public:
     void process(mpc::ProcessContext& ctx) override
     {
         sy_synth* s = synth_.get();
-        audioThread_.store((unsigned long)pthread_self(), std::memory_order_relaxed);
 
         if (reinitPending_.exchange(false, std::memory_order_acq_rel))
         {
@@ -216,29 +217,35 @@ public:
             loadedName_ = syx::patchName(pendingBase_);
         }
         statePending_.store(true, std::memory_order_release);
+        resync_.store(true, std::memory_order_release);   // the browser values just restored are not presses
     }
 
-    // Browser requests. Only changes made on the screen, the data wheel or the Q-Links (delivered on
-    // the audio thread) browse; a project or program load (UI thread) and the worker's own updates do not.
+    // Browser input. The MPC delivers screen, data-wheel and Q-Link changes on whichever thread it likes
+    // (0.3.0 only listened on the thread that last called process(), and the hardware never matched it),
+    // so every thread is heard except the browser's own worker. The latest value of each navigation control
+    // and a count of OPEN / BACK / RESCAN presses are kept in atomics (any number of writers, no lock);
+    // the worker applies them. A project load sets these parameters too: loadExtraState() tells the
+    // worker to take what is there as already done.
     void parameterChanged(int index, float plainValue) override
     {
         if (index < kNumParams || index == maxVoicesParam_ || index == nameParam_) return;
-        const bool fromUser = audioThread_.load(std::memory_order_relaxed) == (unsigned long)pthread_self();
-        if (!fromUser) return;
-        int kind = -1;
-        if (index == curParam_) kind = kEvCursor;
-        else if (index == pageParam_) kind = kEvPage;
-        else if (index == letterParam_) kind = kEvLetter;
-        else if (index == driveParam_) kind = kEvDrive;
-        else if (index == enterParam_) kind = kEvEnter;
-        else if (index == backParam_) kind = kEvBack;
-        else if (index == rescanParam_) kind = kEvRescan;
-        if (kind < 0) return;
-        // a single-producer / single-consumer queue keeps the order (turn, turn, push) the user made
-        const unsigned w = evWrite_.load(std::memory_order_relaxed);
-        if (w - evRead_.load(std::memory_order_acquire) >= kEvCap) return;   // full: drop
-        ev_[w % kEvCap] = {kind, (int)std::lround(plainValue)};
-        evWrite_.store(w + 1, std::memory_order_release);
+        if (workerRunning_.load(std::memory_order_acquire) && pthread_equal(pthread_self(), workerTid_)) return;
+        const int v = (int)std::lround(plainValue);
+        int nav = -1;
+        if (index == curParam_) nav = kNavCursor;
+        else if (index == pageParam_) nav = kNavPage;
+        else if (index == letterParam_) nav = kNavLetter;
+        else if (index == driveParam_) nav = kNavDrive;
+        if (nav >= 0)
+        {
+            navVal_[nav].store(v, std::memory_order_relaxed);
+            navSeq_[nav].fetch_add(1, std::memory_order_release);
+        }
+        else if (index == enterParam_) enterCount_.fetch_add(1, std::memory_order_release);
+        else if (index == backParam_) backCount_.fetch_add(1, std::memory_order_release);
+        else if (index == rescanParam_) rescanCount_.fetch_add(1, std::memory_order_release);
+        else return;
+        received_.fetch_add(1, std::memory_order_relaxed);
     }
 
     bool formatValue(int index, float plainValue, std::string& out) override
@@ -427,30 +434,51 @@ private:
         // this thread, which outlives the library once the host unloads it)
         const std::string folder = mpc::detail::computePluginFolder();
         syx::FileBrowser fb((folder.empty() ? std::string("Content") : folder + "/Content") + "/Syx");
+        workerTid_ = pthread_self();
+        workerRunning_.store(true, std::memory_order_release);
         fb.rescan();
+        unsigned seen[kNavCount], enters = 0, backs = 0, rescans = 0;
+        auto sync = [&] {
+            for (int k = 0; k < kNavCount; ++k) seen[k] = navSeq_[k].load(std::memory_order_acquire);
+            enters = enterCount_.load(std::memory_order_acquire);
+            backs = backCount_.load(std::memory_order_acquire);
+            rescans = rescanCount_.load(std::memory_order_acquire);
+        };
+        sync();
         publish(fb, true);
         while (!quit_.load(std::memory_order_acquire))
         {
+            if (resync_.exchange(false, std::memory_order_acq_rel)) sync();
             bool changed = false;
-            for (unsigned r = evRead_.load(std::memory_order_relaxed); r != evWrite_.load(std::memory_order_acquire); ++r)
+            const unsigned rs = rescanCount_.load(std::memory_order_acquire);
+            if (rs != rescans) { rescans = rs; fb.rescan(); changed = true; }
+            // navigation first (drive, letter, page, cursor), then BACK, then OPEN: "turn, then push"
+            static const int order[kNavCount] = {kNavDrive, kNavLetter, kNavPage, kNavCursor};
+            for (int k : order)
             {
-                const Event e = ev_[r % kEvCap];
-                evRead_.store(r + 1, std::memory_order_release);
-                changed = true;
-                switch (e.kind)
+                const unsigned q = navSeq_[k].load(std::memory_order_acquire);
+                if (q == seen[k]) continue;
+                seen[k] = q;
+                const int v = navVal_[k].load(std::memory_order_relaxed);
+                if (v == lastPub_[k]) continue;          // the host echoing what the browser showed
+                switch (k)
                 {
-                    case kEvCursor: fb.setCursor(e.value); break;
-                    case kEvPage:   fb.page(e.value); break;
-                    case kEvLetter: fb.letter(e.value); break;
-                    case kEvDrive:  fb.jumpToDrive(e.value); break;
-                    case kEvBack:   fb.back(); break;
-                    case kEvRescan: fb.rescan(); break;
-                    case kEvEnter:
-                        if (const syx::Slot* sl = fb.enter()) loadSlot(*sl);
-                        break;
+                    case kNavCursor: fb.setCursor(v); break;
+                    case kNavPage:   fb.page(v); break;
+                    case kNavLetter: fb.letter(v); break;
+                    case kNavDrive:  fb.jumpToDrive(v); break;
                 }
+                changed = true;
             }
-            if (changed) publish(fb, false);
+            const unsigned bk = backCount_.load(std::memory_order_acquire);
+            for (; backs != bk; ++backs) { fb.back(); changed = true; }
+            const unsigned en = enterCount_.load(std::memory_order_acquire);
+            for (; enters != en; ++enters)
+            {
+                if (const syx::Slot* sl = fb.enter()) loadSlot(*sl);
+                changed = true;
+            }
+            if (changed || received_.load(std::memory_order_relaxed) != shownReceived_) publish(fb, false);
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
     }
@@ -467,6 +495,9 @@ private:
     void publish(const syx::FileBrowser& fb, bool all)
     {
         syx::View v = fb.view();
+        // test builds: how many browser commands reached the plugin (tells a dead input from a dead display)
+        shownReceived_ = received_.load(std::memory_order_relaxed);
+        v.status += "  #" + std::to_string(shownReceived_ % 1000);
         syx::View old;
         {
             std::lock_guard<std::mutex> g(viewMutex_);
@@ -487,10 +518,14 @@ private:
         if (all || v.status != old.status) bump(statusParam_);
         put(hiParam_, (float)v.highlight);
         // keep the navigation controls in step with the cursor (no jump when one of them is turned next)
-        put(curParam_, (float)v.cursor);
-        put(pageParam_, (float)fb.pageOf());
-        put(letterParam_, (float)fb.letterAtCursor());
-        put(driveParam_, (float)std::min(fb.driveIndex(), kMaxDrives - 1));
+        lastPub_[kNavCursor] = v.cursor;
+        lastPub_[kNavPage] = fb.pageOf();
+        lastPub_[kNavLetter] = fb.letterAtCursor();
+        lastPub_[kNavDrive] = std::min(fb.driveIndex(), kMaxDrives - 1);
+        put(curParam_, (float)lastPub_[kNavCursor]);
+        put(pageParam_, (float)lastPub_[kNavPage]);
+        put(letterParam_, (float)lastPub_[kNavLetter]);
+        put(driveParam_, (float)lastPub_[kNavDrive]);
     }
 
     void loadSlot(const syx::Slot& sl)
@@ -534,9 +569,7 @@ private:
     static constexpr int kNameRange = 512;
     static constexpr int kMaxDrives = 16;
     static constexpr int kGenRange = 1024;
-    enum { kEvCursor, kEvPage, kEvLetter, kEvDrive, kEvEnter, kEvBack, kEvRescan };
-    struct Event { int kind, value; };
-    static constexpr unsigned kEvCap = 256;
+    enum { kNavCursor, kNavPage, kNavLetter, kNavDrive, kNavCount };
 
     int nameParam_ = 0, maxVoicesParam_ = 0;
     int curParam_ = 0, pageParam_ = 0, letterParam_ = 0, driveParam_ = 0, enterParam_ = 0, backParam_ = 0,
@@ -546,9 +579,13 @@ private:
     // browser (worker thread; the shown view is also read by formatValue on the UI thread)
     std::thread worker_;
     std::atomic<bool> quit_{false};
-    Event ev_[kEvCap] = {};
-    std::atomic<unsigned> evWrite_{0}, evRead_{0};
-    std::atomic<unsigned long> audioThread_{0};
+    std::atomic<int> navVal_[kNavCount] = {};
+    std::atomic<unsigned> navSeq_[kNavCount] = {};
+    std::atomic<unsigned> enterCount_{0}, backCount_{0}, rescanCount_{0}, received_{0};
+    std::atomic<bool> resync_{false}, workerRunning_{false};
+    pthread_t workerTid_{};
+    int lastPub_[kNavCount] = {-1, -1, -1, -1};
+    unsigned shownReceived_ = 0;
     std::mutex viewMutex_, nameMutex_;
     syx::View shown_;
     std::string loadedName_;
