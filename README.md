@@ -8,6 +8,8 @@ User manual: [English](platform/mpc/docs/manual/Infekt-TI-1.0.0-Manual.en.pdf) Â
 * **Infekt-TI for MPC:** **Carlos H L FeijÃ£o (Synth Patch Vault)**: GUI, Virus TI file reading, user banks, favorites,
   file manager, librarian and the port to the MPC environment.
 
+<p align="center"><img src="platform/mpc/docs/img/infekt-ti-1.0.0-poster.jpg" alt="Infekt-TI 1.0.0 for Akai MPC" width="720"></p>
+
 The rest of this README is the original InfeKt-FM1 project's.
 
 ---
