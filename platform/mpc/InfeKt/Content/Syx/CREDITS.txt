@@ -1,0 +1,38 @@
+InfeKt-FM1 factory banks A and B
+================================
+
+These are the original factory bank files, not new presets.
+
+Authors
+-------
+Manuel Schleis (Vengeance Sound, https://www.vengeance-sound.com/)
+Alan Marcero (https://alanmarcero.com/)
+Sete (https://www.ownsound.space/setednb)
+
+The factory banks are distributed with InfeKt-FM1 with their authors'
+permission. They are not relicensed as GPL or AGPL code by inclusion in this
+repository; the plugin source and the patch data remain separate works.
+
+Redistribution permission
+-------------------------
+The authors permit redistribution of these original factory bank files as part
+of InfeKt-FM1 and the InfeKt-FM1 plugin, including in source repositories and
+compiled releases. This permission does not apply the AGPL-3.0-only or
+GPL-3.0-only software licences to the bank data; the banks remain separate
+works.
+
+Source
+------
+The same bytes are embedded in the project's app.html (the factdata block) and
+shipped in the installer packages under banks/:
+
+  factory_InfeKt_A_001-128.syx
+  factory_InfeKt_B_001-128.syx
+
+SHA-256
+-------
+453a4b2e43f2fb721224c39ce520752d9d6680f6a2578a538fb5307842468bf4  factory_InfeKt_A_001-128.syx
+7284cbed723834fce1448fd5c5a9405f7fc5d01d2b18ba659c8046cbd8769045  factory_InfeKt_B_001-128.syx
+
+Each bank has 128 patches. Patch A001 ("j0kr waves") is the only factory patch
+with a non-default shimmer extension in these files.
