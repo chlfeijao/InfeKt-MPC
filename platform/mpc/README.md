@@ -105,3 +105,10 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   (wheel = letra, PUSH = próxima, DELETE = volta, RENAME = salva, UNDO = cancela); NEW BANK cria um
   banco vazio; UNDO desfaz as últimas 32 mudanças. Cada mudança é gravada na hora (atômica): não há
   SAVE para esquecer. Teste: `platform/mpc/tools/test/librarian_host_test.cpp`.
+- BANK ◄ ► e PATCH ◄ ► (1.0.0, no cabeçalho de todas as páginas, ao lado do FAV): percorrem os bancos
+  salvos sem sair da página de edição: FAVORITES, os user banks e os bancos de fábrica. BANK pula para o
+  próximo banco (lido de novo a cada toque, então bancos novos já aparecem) e carrega o primeiro som;
+  PATCH anda pelas posições ocupadas. O LCD mostra o banco e a posição (linha 1, à direita).
+- Programas do MPC (1.0.0): além dos 256 de fábrica, os FAVORITES e os user banks entram na lista de
+  programas do plugin ("FAV 012 Nome", "<banco> 012 Nome"), lidos quando o MPC carrega o plugin (bancos
+  criados depois aparecem na próxima vez que o plugin for carregado; até 1536 sons).

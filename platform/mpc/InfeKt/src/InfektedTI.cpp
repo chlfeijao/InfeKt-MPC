@@ -131,6 +131,14 @@ public:
         addPaneParams(lPane_, "libL", "Src");
         addPaneParams(rPane_, "libR", "Tgt");
         libStatusParam_ = addParam(hidden(mpc::intParam("libStatus", "Lib Status", 0, kGenRange - 1, 0)));
+        // 1.0.0: the header's BANK and PATCH keys (every page): step through the saved banks
+        for (int k = 0; k < kQuickCount; ++k)
+        {
+            static const char* const ids[kQuickCount] = {"qBankDown", "qBankUp", "qPatchDown", "qPatchUp"};
+            static const char* const names[kQuickCount] = {"Bank -", "Bank +", "Patch -", "Patch +"};
+            quickParam_[k] = addParam(mpc::boolParam(ids[k], names[k], false));
+        }
+        quickTextParam_ = addParam(hidden(mpc::intParam("qText", "Bank Pos", 0, kGenRange - 1, 0)));
 
         // ---- the factory banks as programs ------------------------------------------------------
         for (int p = 0; p < kNumFactory; ++p)
@@ -140,6 +148,40 @@ public:
                 values[(size_t)i] = (float)(rawFromFactory(kParams[i], p) - kParams[i].offset);
             values[(size_t)kNumParams] = (float)p;   // the patch name
             addProgram(kFactory[p].name, std::move(values));
+        }
+
+        // ---- the saved banks (FAVORITES, then the user banks) as more programs, after the factory ones.
+        //      The MPC reads the program list once, when it loads the plugin: banks made later show up the
+        //      next time the plugin is loaded (and right away through BANK / PATCH and the BROWSER). ----
+        {
+            const std::string folder = mpc::detail::computePluginFolder();
+            const std::string contentSyx = (folder.empty() ? std::string("Content") : folder + "/Content") + "/Syx";
+            for (const syx::SavedBank& b : syx::listSavedBanks(syx::findDrives(contentSyx), contentSyx))
+            {
+                if (!b.positional) continue;               // the factory banks are programs already
+                std::string tag = b.label == syx::kFavoritesLabel ? std::string("FAV") : b.label.substr(0, 9);
+                for (const syx::Slot& sl : syx::loadSavedBank(b))
+                {
+                    if ((int)userProgs_.size() >= kMaxUserPrograms) break;
+                    char name[64];
+                    std::snprintf(name, sizeof name, "%s %03d %s", tag.c_str(), sl.prog + 1, sl.name.c_str());
+                    UserProgram up;
+                    std::memcpy(up.patch, sl.patch, 256);
+                    std::memcpy(up.ext, sl.ext, kExtBytes);
+                    up.name = name;
+                    if (up.name.size() > 24) up.name.resize(24);
+                    std::vector<float> values((size_t)kNumParams + 1);
+                    for (int i = 0; i < kNumParams; ++i)
+                    {
+                        const ParamDef& d = kParams[i];
+                        const int raw = d.src == kPatch ? sl.patch[d.index] : (d.index == 8 ? sl.ext[20] : sl.ext[d.index]);
+                        values[(size_t)i] = (float)(raw - d.offset);
+                    }
+                    values[(size_t)kNumParams] = (float)(kNumFactory + (int)userProgs_.size());
+                    addProgram(up.name.c_str(), std::move(values));
+                    userProgs_.push_back(up);
+                }
+            }
         }
 
         synth_.reset(new sy_synth());   // large (voices, delay lines, reverb ring): heap, once
@@ -266,6 +308,14 @@ public:
         else if (index == rCurParam_) nav = kNavRCur;
         else if (index == rPageParam_) nav = kNavRPage;
         if (nav < 0)
+            for (int k = 0; k < kQuickCount; ++k)
+                if (index == quickParam_[k])
+                {
+                    quickCount_[k].fetch_add(1, std::memory_order_release);
+                    received_.fetch_add(1, std::memory_order_relaxed);
+                    return;
+                }
+        if (nav < 0)
             for (int k = 0; k < kLibBtnCount; ++k)
                 if (index == libBtnParam_[k])
                 {
@@ -293,6 +343,7 @@ public:
         if (index == nameParam_)
         {
             if (v >= 0 && v < kNumFactory) { out = kFactory[v].name; return true; }
+            if (v >= kNumFactory && v < kNumFactory + (int)userProgs_.size()) { out = userProgs_[(size_t)(v - kNumFactory)].name; return true; }
             std::lock_guard<std::mutex> g(nameMutex_);
             out = loadedName_.empty() ? std::string("INIT") : loadedName_;
             return true;
@@ -301,6 +352,12 @@ public:
         {
             std::lock_guard<std::mutex> g(viewMutex_);
             out = favText_;
+            return true;
+        }
+        if (index == quickTextParam_)
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            out = quickText_;
             return true;
         }
         if (index == libStatusParam_)
@@ -409,6 +466,14 @@ private:
             lastProgram_ = prog;
             fullLoad_ = true;
         }
+        else if (prog != lastProgram_ && prog >= kNumFactory && prog < kNumFactory + (int)userProgs_.size())
+        {
+            const UserProgram& up = userProgs_[(size_t)(prog - kNumFactory)];
+            std::memcpy(base_, up.patch, 256);
+            std::memcpy(baseExt_, up.ext, kExtBytes);
+            lastProgram_ = prog;
+            fullLoad_ = true;
+        }
         if (statePending_.exchange(false, std::memory_order_acq_rel))
         {
             std::memcpy(base_, pendingBase_, 256);
@@ -503,6 +568,8 @@ private:
         lib.refresh(lb);
         unsigned seen[kNavCount], enters = 0, backs = 0, rescans = 0, imports = 0, favs = 0;
         unsigned libSeen[kLibBtnCount] = {};
+        unsigned quickSeen[kQuickCount] = {};
+        QuickNav qn(folder.empty() ? std::string("Content/Syx") : folder + "/Content/Syx");
         auto favShownAt = std::chrono::steady_clock::now();
         bool favShown = false;
         auto sync = [&] {
@@ -513,6 +580,7 @@ private:
             imports = importCount_.load(std::memory_order_acquire);
             favs = favCount_.load(std::memory_order_acquire);
             for (int k = 0; k < kLibBtnCount; ++k) libSeen[k] = libBtnCount_[k].load(std::memory_order_acquire);
+            for (int k = 0; k < kQuickCount; ++k) quickSeen[k] = quickCount_[k].load(std::memory_order_acquire);
         };
         sync();
         publish(fb, true);
@@ -620,6 +688,24 @@ private:
                     libChanged = true;
                 }
             }
+            // the header's BANK - / + and PATCH - / + keys: every press counts
+            for (int k = 0; k < kQuickCount; ++k)
+            {
+                const unsigned c = quickCount_[k].load(std::memory_order_acquire);
+                for (; quickSeen[k] != c; ++quickSeen[k])
+                {
+                    const syx::Slot* sl = nullptr;
+                    switch (k)
+                    {
+                        case kQBankDown:  sl = qn.bank(-1); break;
+                        case kQBankUp:    sl = qn.bank(+1); break;
+                        case kQPatchDown: sl = qn.patch(-1); break;
+                        case kQPatchUp:   sl = qn.patch(+1); break;
+                    }
+                    if (sl) loadSlot(*sl);
+                    setQuickText(qn.text());
+                }
+            }
             if (filesChanged)   // IMPORT and FAV write files the librarian shows
             {
                 lb.rescan();
@@ -714,6 +800,72 @@ private:
         put(rPageParam_, (float)lastPub_[kNavRPage]);
     }
 
+    // The header's bank stepper: FAVORITES, the user banks and the factory banks, one after the other.
+    // The list is read again on every BANK press (banks made or imported since then are in it).
+    class QuickNav
+    {
+    public:
+        explicit QuickNav(std::string contentSyx) : contentSyx_(std::move(contentSyx)) {}
+
+        const syx::Slot* bank(int d)
+        {
+            const std::string was = idx_ >= 0 && idx_ < (int)banks_.size() ? banks_[(size_t)idx_].path : std::string();
+            banks_ = syx::listSavedBanks(syx::findDrives(contentSyx_), contentSyx_);
+            if (banks_.empty()) { idx_ = -1; slots_.clear(); return nullptr; }
+            int at = -1;
+            for (int i = 0; i < (int)banks_.size(); ++i) if (banks_[(size_t)i].path == was) at = i;
+            const int n = (int)banks_.size();
+            // from nothing, BANK + goes to the first bank and BANK - to the last
+            for (int tries = 0; tries < n; ++tries)
+            {
+                at = at < 0 ? (d > 0 ? 0 : n - 1) : ((at + d) % n + n) % n;
+                slots_ = syx::loadSavedBank(banks_[(size_t)at]);
+                if (!slots_.empty()) break;              // skip an empty bank
+            }
+            idx_ = at;
+            cur_ = 0;
+            return slots_.empty() ? nullptr : &slots_[0];
+        }
+
+        const syx::Slot* patch(int d)
+        {
+            if (idx_ < 0)
+            {
+                const syx::Slot* s = bank(+1);
+                if (!s || d > 0) return s;
+            }
+            else slots_ = syx::loadSavedBank(banks_[(size_t)idx_]);   // it may have changed (librarian)
+            if (slots_.empty()) return nullptr;
+            const int n = (int)slots_.size();
+            cur_ = ((cur_ + d) % n + n) % n;
+            return &slots_[(size_t)cur_];
+        }
+
+        std::string text() const
+        {
+            if (idx_ < 0 || slots_.empty()) return "No saved banks";
+            char buf[64];
+            std::snprintf(buf, sizeof buf, "%s  %03d", banks_[(size_t)idx_].label.c_str(), slots_[(size_t)cur_].prog + 1);
+            return syx::fitMiddle(buf);
+        }
+
+    private:
+        std::string contentSyx_;
+        std::vector<syx::SavedBank> banks_;
+        std::vector<syx::Slot> slots_;
+        int idx_ = -1, cur_ = 0;
+    };
+
+    void setQuickText(const std::string& t)
+    {
+        {
+            std::lock_guard<std::mutex> g(viewMutex_);
+            if (quickText_ == t) return;
+            quickText_ = t;
+        }
+        bumpGen(quickTextParam_);
+    }
+
     // The message beside the ♥ key on the header.
     void setFavText(const std::string& t)
     {
@@ -802,8 +954,9 @@ private:
             std::lock_guard<std::mutex> g(nameMutex_);
             loadedName_ = syx::patchName(sl.patch);
         }
-        loadCount_ = (loadCount_ + 1) % (kNameRange - kNumFactory);
-        set(nameParam_, (float)(kNumFactory + loadCount_));
+        const int firstLoad = kNumFactory + (int)userProgs_.size();
+        loadCount_ = (loadCount_ + 1) % (kNameRange - firstLoad);
+        set(nameParam_, (float)(firstLoad + loadCount_));
         for (int i = 0; i <= kNumParams; ++i) notifyHostParameterChanged(i);
     }
 
@@ -821,7 +974,14 @@ private:
     std::atomic<bool> resetPending_{false};
     std::atomic<bool> statePending_{false};
 
-    static constexpr int kNameRange = 512;
+    static constexpr int kNameRange = 4096;
+    static constexpr int kMaxUserPrograms = 1536;
+    struct UserProgram { uint8_t patch[256]; uint8_t ext[kExtBytes]; std::string name; };
+    std::vector<UserProgram> userProgs_;   // set in the constructor, read only afterwards
+    enum { kQBankDown, kQBankUp, kQPatchDown, kQPatchUp, kQuickCount };
+    int quickParam_[kQuickCount] = {}, quickTextParam_ = 0;
+    std::atomic<unsigned> quickCount_[kQuickCount] = {};
+    std::string quickText_;
     static constexpr int kMaxDrives = 16;
     static constexpr int kGenRange = 1024;
     enum { kNavCursor, kNavPage, kNavLetter, kNavDrive, kNavLCur, kNavLPage, kNavRCur, kNavRPage, kNavCount };

@@ -49,6 +49,7 @@ L_OPEN, R_OPEN, COPY, MOVE, SWAP, DELETE, RENAME, UNDO, NEWBANK = range(227, 236
 L_HI, L_ROW0, L_ICON0, L_PATH = 236, 237, 245, 253
 R_HI, R_ROW0, R_ICON0, R_PATH = 254, 255, 263, 271
 LIB_STATUS = 272
+Q_BANK_DOWN, Q_BANK_UP, Q_PATCH_DOWN, Q_PATCH_UP, Q_TEXT = range(273, 278)
 NROWS = 8
 
 
@@ -96,6 +97,8 @@ def load_params():
         params += [P(hi + 9 + r, "%s Icon %d" % (side, r + 1), 0, 5, 0, None) for r in range(NROWS)]
         params += [P(hi + 17, side + " Path", 0, 1023, 0, None)]
     params += [P(LIB_STATUS, "Lib Status", 0, 1023, 0, None)]
+    params += [P(Q_BANK_DOWN + k, n, 0, 1, 0, None) for k, n in enumerate(["Bank -", "Bank +", "Patch -", "Patch +"])]
+    params += [P(Q_TEXT, "Bank Pos", 0, 1023, 0, None)]
     assert [p.index for p in params] == list(range(len(params)))
     return params
 
@@ -539,8 +542,10 @@ def render_key():
 
 
 # ---- the FAV key on the header (every page): stores the sound in the next free favorite position ------
-FAV_X, FAV_Y, FAV_W, FAV_H = 474, 14, 64, 36
-FAVTXT_X, FAVTXT_W = 296, 168
+FAV_X, FAV_Y, FAV_W, FAV_H = 478, 14, 60, 36
+# BANK - / + and PATCH - / + (every page): step through FAVORITES, the user banks and the factory banks
+QK_W, QK_H, QK_Y = 34, 36, 14
+QUICK_KEYS = [(Q_BANK_DOWN, 300, -1), (Q_BANK_UP, 338, 1), (Q_PATCH_DOWN, 392, -1), (Q_PATCH_UP, 430, 1)]
 
 
 def heart(d, cx, cy, r, fill):
@@ -562,18 +567,42 @@ def render_fav_key():
     return c.resize((FAV_W + 12, FAV_H + 12), Image.LANCZOS)
 
 
+def render_quick_key(direction):
+    c = Image.new("RGBA", (rp.S(QK_W + 12), rp.S(QK_H + 12)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c)
+    rp.button(c, d, 6, 6, QK_W, QK_H, None, None)
+    cx, cy, a = 6 + QK_W / 2, 6 + QK_H / 2 + 1, 7
+    pts = [(cx - a * direction * 0.8, cy - a), (cx + a * direction * 0.8, cy), (cx - a * direction * 0.8, cy + a)]
+    d.polygon([(rp.S(x), rp.S(y)) for x, y in pts], fill=rp.WHITE + (255,))
+    return c.resize((QK_W + 12, QK_H + 12), Image.LANCZOS)
+
+
 def draw_fav(img, d):
     img.alpha_composite(render_fav_key().resize((rp.S(FAV_W + 12), rp.S(FAV_H + 12)), Image.LANCZOS),
                         (rp.S(FAV_X - 6), rp.S(FAV_Y - 6)))
     rp.draw_text(d, (FAV_X + FAV_W / 2, FAV_Y + FAV_H + 13), "FAV", rp.font("bold", 14), rp.WHITE)
+    for _p, x, direction in QUICK_KEYS:
+        img.alpha_composite(render_quick_key(direction).resize((rp.S(QK_W + 12), rp.S(QK_H + 12)), Image.LANCZOS),
+                            (rp.S(x - 6), rp.S(QK_Y - 6)))
+    rp.draw_text(d, ((QUICK_KEYS[0][1] + QUICK_KEYS[1][1] + QK_W) / 2, QK_Y + QK_H + 13), "BANK", rp.font("bold", 14),
+                 rp.WHITE)
+    rp.draw_text(d, ((QUICK_KEYS[2][1] + QUICK_KEYS[3][1] + QK_W) / 2, QK_Y + QK_H + 13), "PATCH", rp.font("bold", 14),
+                 rp.WHITE)
 
 
 def fav_children():
     return [button_entry("fav key", PARAMS[FAV], 1, 1, FAV_X - 6, FAV_Y - 6, "fav_key.png", "fav_key.png",
                          FAV_W + 12, FAV_H + 12),
-            hit_entry("fav tap", PARAMS[FAV], 1, 1, FAV_X - 12, FAV_Y - 10, FAV_W + 24, FAV_H + 34),
-            live_label("fav status", PARAMS[FAVTEXT], FAVTXT_X, FAV_Y, FAVTXT_W, FAV_H, VALUE_RED, 17.0, "Bold",
-                       "right verticallyCentred")]
+            hit_entry("fav tap", PARAMS[FAV], 1, 1, FAV_X - 8, FAV_Y - 10, FAV_W + 16, FAV_H + 34),
+            # on the header LCD: the bank and position (line 1, right) and FAV's message (line 2, right)
+            live_label("bank pos", PARAMS[Q_TEXT], rp.LCD_X + 300, rp.LCD_Y + 3, rp.LCD_W - 312, 20, INK, 16.0, "Bold",
+                       "right verticallyCentred"),
+            live_label("fav status", PARAMS[FAVTEXT], rp.LCD_X + 360, rp.LCD_Y + 24, rp.LCD_W - 372, 28, VALUE_RED, 18.0,
+                       "Bold", "right verticallyCentred")] + [
+            e for p, x, direction in QUICK_KEYS for e in (
+                button_entry("quick %d" % p, PARAMS[p], 1, 1, x - 6, QK_Y - 6, "qkey_%s.png" % ("l" if direction < 0 else "r"),
+                             "qkey_%s.png" % ("l" if direction < 0 else "r"), QK_W + 12, QK_H + 12),
+                hit_entry("quick %d tap" % p, PARAMS[p], 1, 1, x - 2, QK_Y - 10, QK_W + 4, QK_H + 34))]
 
 
 def render_led(on):
@@ -750,6 +779,8 @@ def build(out_dir, preview_dir=None):
     render_hit().save(os.path.join(out_dir, "hit_area.png"))
     render_key().save(os.path.join(out_dir, "key.png"))
     render_fav_key().save(os.path.join(out_dir, "fav_key.png"))
+    render_quick_key(-1).save(os.path.join(out_dir, "qkey_l.png"))
+    render_quick_key(1).save(os.path.join(out_dir, "qkey_r.png"))
     render_highlight().save(os.path.join(out_dir, "list_select.png"))
     render_highlight(PANE_W, PANE_ROW_H).save(os.path.join(out_dir, "pane_select.png"))
     render_icons().save(os.path.join(out_dir, "list_icons.png"))

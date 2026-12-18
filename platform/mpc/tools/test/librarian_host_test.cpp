@@ -12,7 +12,7 @@
 #include <vector>
 #include <chrono>
 enum { L_CUR = 223, L_PAGE, R_CUR, R_PAGE, L_OPEN, R_OPEN, COPY, MOVE, SWAP, DEL, RENAME, UNDO, NEWB,
-       L_HI = 236, L_ROW = 237, L_PATH = 253, R_HI = 254, R_ROW = 255, R_PATH = 271, STATUS = 272, NPARAMS = 273 };
+       L_HI = 236, L_ROW = 237, L_PATH = 253, R_HI = 254, R_ROW = 255, R_PATH = 271, STATUS = 272, NPARAMS = 278 };
 AEffect* e; std::mutex m; std::vector<std::pair<int,float>> echo; std::atomic<bool> stop{false};
 VstIntPtr host(AEffect*, VstInt32 op, VstInt32 i, VstIntPtr, void*, float v){ if(op==0){ std::lock_guard<std::mutex> g(m); echo.push_back({i,v}); } if(op==1) return 2400; return 0; }
 std::string disp(int i){ char b[256]={0}; e->dispatcher(e,effGetParamDisplay,i,0,b,0); return b; }

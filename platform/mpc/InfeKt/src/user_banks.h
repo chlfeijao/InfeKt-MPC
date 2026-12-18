@@ -288,4 +288,64 @@ inline std::vector<Slot> favoriteRows(const Favorites& fav)
     return rows;
 }
 
+// ---- the saved banks, as the header's BANK / PATCH keys and the MPC's program list see them -------------
+// FAVORITES first, then every user bank, then the plugin's factory banks. Each bank's patches are the
+// used positions only, with Slot::prog = the position (0..127).
+struct SavedBank
+{
+    std::string label, path;
+    bool positional = false;    // FAVORITES and the user banks (128 positions, holes allowed)
+};
+
+inline std::vector<SavedBank> listSavedBanks(const std::vector<Drive>& drives, const std::string& contentSyx)
+{
+    std::vector<SavedBank> out;
+    const std::string root = findDataRoot(drives, contentSyx);
+    if (!root.empty())
+    {
+        const std::string fav = favoritesPath(root);
+        struct stat st;
+        if (::stat(fav.c_str(), &st) == 0 && S_ISREG(st.st_mode)) out.push_back({kFavoritesLabel, fav, true});
+        const std::string ub = userBanksIn(root);
+        if (!ub.empty())
+        {
+            std::vector<std::string> dirs, files;
+            listFolder(ub, dirs, files);
+            for (const std::string& n : files)
+            {
+                const size_t dot = n.rfind('.');
+                out.push_back({dot != std::string::npos ? n.substr(0, dot) : n, ub + "/" + n, true});
+            }
+        }
+    }
+    if (isDir(contentSyx))
+    {
+        std::vector<std::string> dirs, files;
+        listFolder(contentSyx, dirs, files);
+        for (const std::string& n : files)
+        {
+            const size_t dot = n.rfind('.');
+            out.push_back({dot != std::string::npos ? n.substr(0, dot) : n, contentSyx + "/" + n, false});
+        }
+    }
+    return out;
+}
+
+inline std::vector<Slot> loadSavedBank(const SavedBank& b)
+{
+    std::vector<Slot> out;
+    if (b.positional)
+    {
+        Favorites f;
+        loadFavorites(b.path, f);
+        for (int i = 0; i < kFavSlots; ++i)
+            if (f.used[i]) { out.push_back(f.slot[i]); out.back().prog = i; out.back().name = patchName(f.slot[i].patch); }
+        return out;
+    }
+    std::vector<uint8_t> bytes;
+    if (readAll(b.path, bytes)) out = parse(bytes);
+    for (size_t i = 0; i < out.size(); ++i) { out[i].prog = (int)i; out[i].name = patchName(out[i].patch); }
+    return out;
+}
+
 } // namespace syx
