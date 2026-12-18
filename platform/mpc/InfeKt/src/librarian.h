@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Infekted TI: the librarian. Two lists side by side:
+// Infekt-TI: the librarian. Two lists side by side:
 //
 //   SOURCE (left)  a file browser like the BROWSER page: any drive, folder, bank (read only), plus the
 //                  user banks and the favorites (editable)
@@ -12,7 +12,7 @@
 //           favorites; a bank on a drive is never changed)
 //   SWAP    first press marks the target position, the second swaps it with the one under the cursor
 //   DELETE  empties the target position; on a bank in the LIBRARY list, moves the bank file to
-//           INFECTED TI FAV/TRASH (never erased)
+//           INFEKT-TI FAV/TRASH (never erased)
 //   RENAME  the patch under the target cursor (10 letters) or, on ".." or in the list, the bank file.
 //           The wheel picks the letter, PUSH goes to the next one, DELETE to the previous one,
 //           RENAME (or PUSH after the last letter) saves, UNDO cancels.

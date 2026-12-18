@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Build: g++ -std=c++17 -I third_party/mpc-plugin-sdk/framework platform/mpc/tools/test/librarian_host_test.cpp -o /tmp/lht -ldl -lpthread
-// Run:   /tmp/lht platform/mpc/InfeKt/build/native/infekted-ti.so   (expects /media/MPC-SSD/Virus/Banks/TrancePads.syx)
+// Run:   /tmp/lht platform/mpc/InfeKt/build/native/infekt-ti.so   (expects /media/MPC-SSD/Virus/Banks/TrancePads.syx)
 // Drives the LIBRARIAN page the way the MPC does (UI thread != audio thread, host echoes every change).
 #include "mpc_vst2_abi.h"
 #include <dlfcn.h>

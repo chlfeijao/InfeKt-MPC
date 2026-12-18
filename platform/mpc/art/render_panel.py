@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Infekted TI panel renderer: draws every part of the MPC touch pages ourselves.
+"""Infekt-TI panel renderer: draws every part of the MPC touch pages ourselves.
 
 The MPC shows a plugin only through its declarative skin (TUI.json): bitmaps, film strips, buttons,
 LEDs and text labels placed by coordinates. So the look lives entirely in the bitmaps this script
@@ -247,8 +247,8 @@ def lcd(img, d, x, y, w, h, lines, bpm=None):
 
 def logo(d, x, y):
     f = font("black", 30)
-    draw_text(d, (x, y), "INFEKTED", f, WHITE, anchor="lm")
-    tw = d.textlength("INFEKTED", font=f) / SS
+    draw_text(d, (x, y), "INFEKT", f, WHITE, anchor="lm")
+    tw = d.textlength("INFEKT", font=f) / SS
     d.line([(S(x + tw + 9), S(y - 15)), (S(x + tw + 9), S(y + 15))], fill=WHITE, width=S(2))
     draw_text(d, (x + tw + 16, y), "TI", font("black", 30), RED, anchor="lm")
 
@@ -462,7 +462,7 @@ def main():
     out = sys.argv[2]
     os.makedirs(out, exist_ok=True)
     for name, fn in PAGES:
-        p = os.path.join(out, "InfektedTI-%s.png" % name)
+        p = os.path.join(out, "InfektTI-%s.png" % name)
         fn().save(p)
         print("wrote", p)
 

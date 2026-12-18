@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Infekted TI: the user's own data (user banks now, favorites next), kept on a drive the MPC mounts.
+// Infekt-TI: the user's own data (user banks now, favorites next), kept on a drive the MPC mounts.
 //
-//   <drive>/INFECTED TI FAV/            the data folder (the name Carlos chose), at the root of a drive
-//   <drive>/INFECTED TI FAV/USER BANKS/ one .syx file per imported bank
-//   <drive>/INFECTED TI FAV/FAVORITES.syx  128 favorite positions (program number = position - 1;
+//   <drive>/INFEKT-TI FAV/            the data folder (the name Carlos chose), at the root of a drive
+//   <drive>/INFEKT-TI FAV/USER BANKS/ one .syx file per imported bank
+//   <drive>/INFEKT-TI FAV/FAVORITES.syx  128 favorite positions (program number = position - 1;
 //                                       an empty position has no single in the file)
 //
 // Where: the first drive that already has the data folder; otherwise it is created on the drive the
@@ -39,7 +39,8 @@
 
 namespace syx {
 
-constexpr const char* kDataFolder = "INFECTED TI FAV";
+constexpr const char* kDataFolder = "INFEKT-TI FAV";
+constexpr const char* kLegacyDataFolder = "INFECTED TI FAV";   // the name used before 1.0.0 (still read)
 constexpr const char* kUserBanksFolder = "USER BANKS";
 constexpr const char* kUserBanksLabel = "USER BANKS";
 constexpr const char* kFavoritesFile = "FAVORITES.syx";
@@ -63,7 +64,8 @@ inline bool sameNoCase(const std::string& a, const std::string& b)
 inline std::string dataFolderOn(const std::string& drivePath)
 {
     for (const std::string& n : listDir(drivePath))
-        if (sameNoCase(n, kDataFolder) && isDir(drivePath + "/" + n)) return drivePath + "/" + n;
+        if ((sameNoCase(n, kDataFolder) || sameNoCase(n, kLegacyDataFolder)) && isDir(drivePath + "/" + n))
+            return drivePath + "/" + n;
     return std::string();
 }
 
@@ -180,7 +182,7 @@ inline std::string freeName(const std::string& dir, const std::string& base)
 // Write `bytes` to `dir/name` atomically and check it by reading it back. "" on success, else the reason.
 inline std::string writeFileAtomic(const std::string& dir, const std::string& name, const std::vector<uint8_t>& bytes)
 {
-    const std::string tmp = dir + "/._infekted_tmp_" + std::to_string((long)::getpid()) + ".syx";
+    const std::string tmp = dir + "/._infekt_tmp_" + std::to_string((long)::getpid()) + ".syx";
     const std::string fin = dir + "/" + name;
     const int fd = ::open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0664);
     if (fd < 0) return std::strerror(errno);

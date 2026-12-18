@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Infekted TI: the .syx patch browser (file side). Finds the MPC's drives, lists the .syx files on
+// Infekt-TI: the .syx patch browser (file side). Finds the MPC's drives, lists the .syx files on
 // one drive, and reads the Virus single patches in a file.
 //
 // File format (the same files InfeKt-FM1 reads and writes):
@@ -139,7 +139,7 @@ inline std::vector<std::string> listDir(const std::string& path)
 inline std::vector<Drive> findDrives(const std::string& contentSyx)
 {
     std::vector<Drive> d;
-    if (isDir(contentSyx)) d.push_back({"INFEKTED", contentSyx});
+    if (isDir(contentSyx)) d.push_back({"INFEKT-TI", contentSyx});
     for (const char* root : {"/media", "/mnt", "/run/media"})
     {
         for (const std::string& n : listDir(root))

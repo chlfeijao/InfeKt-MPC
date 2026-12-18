@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
-"""Infekted TI: builds the MPC skin (Plugin Skins/) from our own panel renderer.
+"""Infekt-TI: builds the MPC skin (Plugin Skins/) from our own panel renderer.
 
     python3 platform/mpc/art/gen_skin.py            # -> platform/mpc/InfeKt/skins/ (TUI.json, Q-Links.json, images)
     python3 platform/mpc/art/gen_skin.py --preview DIR   # also writes what each page looks like (PNG)
@@ -38,7 +38,7 @@ from gen_ui import (Obj, obj, action, dump_json, entry, component_definition, kn
 
 # ------------------------------------------------------------------ parameters --------------------------------
 TABLES = os.path.join(PLUG, "src", "infekt_tables.h")
-# after the 192 patch parameters, in InfektedTI.cpp's order
+# after the 192 patch parameters, in InfektTI.cpp's order
 NAME, MAXV, CUR, PAGE, LETTER, DRIVE, ENTER, BACK, RESCAN, HILITE = range(192, 202)
 ROW0, ICON0 = 202, 210
 PATH, STATUS = 218, 219

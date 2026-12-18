@@ -10,7 +10,7 @@ with the same compiler, target and CPU, and the objects are linked into that lib
     python3 platform/mpc/build.py                 # everything (native + arm32 + arm64), validated
     python3 platform/mpc/build.py --target arm32  # SDK options pass through
 
-Output: platform/mpc/InfeKt/build/InfeKt - VST - Infekted TI/  (copy that folder into "VST2 Plugins").
+Output: platform/mpc/InfeKt/build/InfeKt - VST - Infekt-TI/  (copy that folder into "VST2 Plugins").
 Needs Python 3 and zig (the SDK installs it on first use, or set ZIG=/path/to/zig).
 """
 import os

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Infekted TI for MPC: the InfeKt-FM1 engine (engine/, GPL-3.0-only, by J0KERPACK) as an MPC
+// Infekt-TI for MPC: the InfeKt-FM1 engine (engine/, GPL-3.0-only, by J0KERPACK) as an MPC
 // standalone instrument plugin, built on the MPC Plugin SDK framework (MIT, inMusic), with its own
 // panel (Plugin Skins/, drawn by platform/mpc/art) and a .syx patch browser.
 //
@@ -66,10 +66,10 @@ uint8_t clampByte(int v) { return (uint8_t)(v < 0 ? 0 : (v > 127 ? 127 : v)); }
 
 } // namespace
 
-class InfektedTI : public mpc::Plugin
+class InfektTI : public mpc::Plugin
 {
 public:
-    InfektedTI() : mpc::Plugin(makeInfo())
+    InfektTI() : mpc::Plugin(makeInfo())
     {
         // ---- the patch parameters (generated table; ids are the patch byte numbers) ----------
         for (int i = 0; i < kNumParams; ++i)
@@ -192,7 +192,7 @@ public:
         worker_ = std::thread([this] { workerLoop(); });
     }
 
-    ~InfektedTI() override
+    ~InfektTI() override
     {
         quit_.store(true, std::memory_order_release);
         if (worker_.joinable()) worker_.join();
@@ -396,7 +396,7 @@ private:
     static mpc::PluginInfo makeInfo()
     {
         mpc::PluginInfo info;
-        info.name         = "Infekted TI";        // must match plugin.json "name"
+        info.name         = "Infekt-TI";        // must match plugin.json "name"
         info.vendor       = "InfeKt";             // must match plugin.json "manufacturer"
         info.uniqueId     = MPC_FOURCC('I', 'f', 'T', 'I');   // must match plugin.json "uid"
         info.version      = 1000;
@@ -1038,4 +1038,4 @@ private:
     int numCarry_ = 0;
 };
 
-MPC_PLUGIN_ENTRY(InfektedTI)
+MPC_PLUGIN_ENTRY(InfektTI)
