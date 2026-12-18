@@ -2,7 +2,7 @@
 
 **Infekt-TI 1.0.0** is a standalone instrument plugin for Akai MPC (MPC OS 3.10.1+, 32- and 64-bit MPCs) built on the
 InfeKt-FM1 synthesis engine. Code, build and docs: [`platform/mpc/`](platform/mpc/README.md).
-User manual (pt-BR): [`platform/mpc/docs/manual/Infekt-TI-1.0.0-Manual.pdf`](platform/mpc/docs/manual/Infekt-TI-1.0.0-Manual.pdf).
+User manual: [English](platform/mpc/docs/manual/Infekt-TI-1.0.0-Manual.en.pdf) · [Português](platform/mpc/docs/manual/Infekt-TI-1.0.0-Manual.pdf).
 
 * **Synthesis engine:** InfeKt-FM1 by **J0KERPACK** ([github.com/j0kerpack/InfeKt-FM1](https://github.com/j0kerpack/InfeKt-FM1)), GPL-3.0-only. All credit for the sound goes to him.
 * **Infekt-TI for MPC:** **Carlos H L Feijão (Synth Patch Vault)**: GUI, Virus TI file reading, user banks, favorites,
