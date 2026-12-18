@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Build: g++ -std=c++17 -I third_party/mpc-plugin-sdk/framework platform/mpc/tools/test/quicknav_host_test.cpp -o /tmp/qht -ldl -lpthread
-// Run:   /tmp/qht platform/mpc/InfeKt/build/native/infekted-ti.so
+// Run:   /tmp/qht platform/mpc/InfeKt/build/native/infekt-ti.so
 // The header's BANK / PATCH keys and the saved banks in the program list, the way the MPC drives them.
 #include "mpc_vst2_abi.h"
 #include <dlfcn.h>

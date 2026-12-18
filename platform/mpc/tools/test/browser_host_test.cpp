@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Build: g++ -std=c++17 -I third_party/mpc-plugin-sdk/framework platform/mpc/tools/test/browser_host_test.cpp -o /tmp/bht -ldl -lpthread
-// Run:   /tmp/bht platform/mpc/InfeKt/build/native/infekted-ti.so   (expects /media/MPC-SSD/Virus/Banks/*.syx)
+// Run:   /tmp/bht platform/mpc/InfeKt/build/native/infekt-ti.so   (expects /media/MPC-SSD/Virus/Banks/*.syx)
 // Hardware-like host: audio on its own thread, UI changes from another thread, and the host
 // echoes every automate notification back as a setParameter (as a host updating its model might).
 #include "mpc_vst2_abi.h"

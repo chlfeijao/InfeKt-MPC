@@ -1,5 +1,5 @@
 {
-  "name": "Infekted TI",
+  "name": "Infekt-TI",
   "manufacturer": "InfeKt",
   "version": "1.0.0",
   "sdk-version": "1.2",
@@ -9,10 +9,10 @@
   "numInputs": 0,
   "numOutputs": 2,
   "category": "Synth",
-  "file32": "VST/infekted-ti-arm32.so",
-  "file64": "VST/infekted-ti-arm64.so",
-  "description": "Infekted TI: the InfeKt-FM1 virtual analogue engine (Virus-style, by J0KERPACK) on the MPC, with a hardware-style panel and a .syx patch browser for the MPC's drives. Two morphing oscillators plus a third, sub, noise and ring; two filters; three LFOs; modulation matrix; arpeggiator; full effects chain with shimmer. Factory banks A and B.",
-  "author": "J0KERPACK (engine); MPC port",
+  "file32": "VST/infekt-ti-arm32.so",
+  "file64": "VST/infekt-ti-arm64.so",
+  "description": "Infekt-TI: the InfeKt-FM1 virtual analogue engine (Virus-style, by J0KERPACK) on the MPC, with a hardware-style panel and a .syx patch browser for the MPC's drives. Two morphing oscillators plus a third, sub, noise and ring; two filters; three LFOs; modulation matrix; arpeggiator; full effects chain with shimmer. Factory banks A and B.",
+  "author": "J0KERPACK (InfeKt-FM1 engine); Carlos H L Feijao, Synth Patch Vault (Infekt-TI for MPC)",
   "url": "https://github.com/chlfeijao/InfeKt-MPC",
   "license": "GPL-3.0-only"
 }

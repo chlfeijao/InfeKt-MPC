@@ -2,7 +2,7 @@
 
 O motor do InfeKt-FM1 como plugin de instrumento para MPCs standalone com **MPC OS 3.10.1 ou mais novo**,
 pelo **MPC Plugin SDK 1.2** da Akai. Um mesmo pacote roda nos MPCs de 32 bits (Live, Live II, One, One+, X,
-X SE, **Key 61**, Key 37, Force: `infekted-ti-arm32.so`) e nos de 64 bits (Live III, XL: `infekted-ti-arm64.so`).
+X SE, **Key 61**, Key 37, Force: `infekt-ti-arm32.so`) e nos de 64 bits (Live III, XL: `infekt-ti-arm64.so`).
 
 Status: **fase 1, não testado em hardware ainda.** Passa no validador e no `host_sim` do SDK.
 
@@ -28,7 +28,7 @@ Precisa de Python 3. O `zig` é instalado pelo SDK na primeira vez (ou `ZIG=/cam
 python3 platform/mpc/build.py
 ```
 
-Sai em `platform/mpc/InfeKt/build/InfeKt - VST - Infekted TI/`. O `build.py` daqui só embrulha o
+Sai em `platform/mpc/InfeKt/build/InfeKt - VST - Infekt-TI/`. O `build.py` daqui só embrulha o
 `third_party/mpc-plugin-sdk/tools/build.py`: compila o motor em C com o mesmo compilador e alvo e linka no
 plugin. As tabelas (`src/infekt_tables.h`) e as páginas (`ui.json`) são geradas por `tools/gen_tables.py`
 a partir de `tools/params.json` (o painel do FM-1) e dos `.syx` de fábrica.
@@ -47,7 +47,7 @@ $H $L render --out teste.wav --program 0
 1. MPC OS 3.10.1+. **Menu > Preferences > Enhancements (Beta)**: ligue **Enable Enhancements** e
    **External Plugin Support**. Espere uns segundos antes de reiniciar.
 2. Num pendrive ou cartão SD, crie na raiz uma pasta chamada exatamente `VST2 Plugins`.
-3. Copie a pasta `InfeKt - VST - Infekted TI` inteira para dentro dela.
+3. Copie a pasta `InfeKt - VST - Infekt-TI` inteira para dentro dela.
 4. No MPC, o InfeKt aparece no navegador em **External Plugins**. No pendrive/SD não precisa reiniciar;
    no drive interno, sim.
 
@@ -68,7 +68,7 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
 - "MPC" e "Akai Professional" são marcas da inMusic. "Virus" e "Access" são marcas da Access Music; este
   plugin não usa ROM nem código do Virus.
 
-## Infekted TI (painel próprio e navegador de .syx)
+## Infekt-TI (painel próprio e navegador de .syx)
 
 - O painel é desenhado por nós (`art/render_panel.py`) e montado em `InfeKt/skins/` por
   `python3 platform/mpc/art/gen_skin.py` (rode antes do `build.py` quando mudar o visual; o `build.py`
@@ -78,21 +78,21 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
 - Cada seção é uma fileira de Q-Links (Bank Direction RowTopDown): no Key 61, tocar um knob leva a
   seção dele para os 4 Q-Links.
 - BROWSER: gerenciador de arquivos no estilo Windows Explorer. Raiz = DRIVES (a pasta `Content/Syx` do
-  plugin como "INFEKTED" e cada volume em `/media`, `/mnt`, `/run/media`); dentro: "..", pastas, arquivos
+  plugin como "INFEKT-TI" e cada volume em `/media`, `/mnt`, `/run/media`); dentro: "..", pastas, arquivos
   `.syx`; dentro de um `.syx`: "..", os patches. O data wheel move o cursor um item por clique (passos
   discretos via `replacementStrings`); o push (Enter) ou OPEN abre/carrega; ".." ou BACK sobe e volta o
   cursor ao item de onde veio. Q-Links: SCROLL (1 item), PAGE (8 itens), A-Z, DRIVE. Lista com até 512
   itens por pasta; 8 linhas visíveis (parâmetros Row 1-8 cujo texto é a linha). Tudo roda numa thread
   própria, nunca no áudio.
 - IMPORT (0.4.0): copia o banco aberto (ou o `.syx` sob o cursor) inteiro, até 128 sons, para
-  `<SSD>/INFECTED TI FAV/USER BANKS/<nome>.syx`. A pasta é a primeira que já existir num drive; senão é
+  `<SSD>/INFEKT-TI FAV/USER BANKS/<nome>.syx`. A pasta é a primeira que já existir num drive; senão é
   criada no drive de onde veio o arquivo (ou, para os bancos de fábrica, no primeiro drive com "SSD" no
   nome). Grava como singles padrão de Virus C (banco A, programas 0-127) mais o frame de shimmer do
   InfeKt quando houver; patches de Virus TI ficam como o motor os toca (páginas A/B), o original não é
   tocado. Gravação atômica (arquivo temporário oculto, fsync, leitura de conferência, rename). Os bancos
   importados aparecem na raiz como o drive "USER BANKS". Importar de novo o mesmo banco não duplica.
 - FAV (0.5.0): a tecla ♥ no cabeçalho de todas as páginas guarda o som como está tocando (com as
-  edições) na primeira posição livre de `<SSD>/INFECTED TI FAV/FAVORITES.syx` (128 posições; programa
+  edições) na primeira posição livre de `<SSD>/INFEKT-TI FAV/FAVORITES.syx` (128 posições; programa
   N-1 = posição N; posição vazia = sem single no arquivo). O mesmo som duas vezes não duplica
   ("ALREADY IN FAV 012"). A mensagem aparece ao lado da tecla por 4 s. No BROWSER, a raiz ganha
   FAVORITES, que lista as 128 posições ("012 Nome" ou "012 ---").
@@ -101,7 +101,7 @@ Resource Monitor) antes de confiar em várias instâncias. Se faltar CPU, baixe 
   FAVORITES e os user banks; abra um para ver as 128 posições). Tocar numa lista dá a ela o data wheel;
   PUSH abre ou toca o som. COPY > e MOVE > levam o som da esquerda para a posição da direita (MOVE só
   esvazia a origem se ela for user bank ou favoritos); SWAP marca e depois troca; DELETE esvazia a
-  posição ou, na lista, manda o banco para `INFECTED TI FAV/TRASH`; RENAME edita o nome letra a letra
+  posição ou, na lista, manda o banco para `INFEKT-TI FAV/TRASH`; RENAME edita o nome letra a letra
   (wheel = letra, PUSH = próxima, DELETE = volta, RENAME = salva, UNDO = cancela); NEW BANK cria um
   banco vazio; UNDO desfaz as últimas 32 mudanças. Cada mudança é gravada na hora (atômica): não há
   SAVE para esquecer. Teste: `platform/mpc/tools/test/librarian_host_test.cpp`.

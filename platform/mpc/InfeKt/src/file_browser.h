@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-// Infekted TI: the patch browser's model, a small file manager in the style of Windows Explorer.
+// Infekt-TI: the patch browser's model, a small file manager in the style of Windows Explorer.
 //
 //   DRIVES                      FAVORITES (128 positions, once the data folder exists), USER BANKS
 //                               (once a bank was imported), the plugin's own banks
-//                               (INFEKTED) and every volume the MPC mounted
+//                               (INFEKT-TI) and every volume the MPC mounted
 //     <drive>/<folders...>      ".." first, then the sub-folders, then the .syx files
 //       <file>.syx              ".." first, then the file's patches ("001 Name")
 //
