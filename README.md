@@ -1,3 +1,17 @@
+# Infekted TI for Akai MPC
+
+**Infekted TI 1.0.0** is a standalone instrument plugin for Akai MPC (MPC OS 3.10.1+, 32- and 64-bit MPCs) built on the
+InfeKt-FM1 synthesis engine. Code, build and docs: [`platform/mpc/`](platform/mpc/README.md).
+User manual (pt-BR): [`platform/mpc/docs/manual/Infekted-TI-1.0.0-Manual.pdf`](platform/mpc/docs/manual/Infekted-TI-1.0.0-Manual.pdf).
+
+* **Synthesis engine:** InfeKt-FM1 by **J0KERPACK** ([github.com/j0kerpack/InfeKt-FM1](https://github.com/j0kerpack/InfeKt-FM1)), GPL-3.0-only. All credit for the sound goes to him.
+* **Infekted TI for MPC:** **Carlos H L Feijão (Synth Patch Vault)**: GUI, Virus TI file reading, user banks, favorites,
+  file manager, librarian and the port to the MPC environment.
+
+The rest of this README is the original InfeKt-FM1 project's.
+
+---
+
 # InfeKt-FM1
 
 *A virtual analog synthesizer firmware for the M-VAVE FM-1, by J0KERPACK.* Version 1.26.0 (beta): still in development and tested on only a few devices, so errors are possible; please report them in the [issues](https://github.com/j0kerpack/InfeKt-FM1/issues).

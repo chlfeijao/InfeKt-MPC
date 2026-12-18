@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Infekted TI 1.0.0 · Manual do usuário</title>
+<style>
+@font-face { font-family: "Titillium"; src: url("../../../../third_party/mpc-plugin-sdk/tools/fonts/TitilliumWeb-Regular.ttf"); font-weight: 400; }
+@font-face { font-family: "Titillium"; src: url("../../../../third_party/mpc-plugin-sdk/tools/fonts/TitilliumWeb-SemiBold.ttf"); font-weight: 600; }
+@font-face { font-family: "Titillium"; src: url("../../../../third_party/mpc-plugin-sdk/tools/fonts/TitilliumWeb-Bold.ttf"); font-weight: 700; }
+@font-face { font-family: "Titillium"; src: url("../../../../third_party/mpc-plugin-sdk/tools/fonts/TitilliumWeb-Black.ttf"); font-weight: 900; }
+@font-face { font-family: "Titillium"; src: url("../../../../third_party/mpc-plugin-sdk/tools/fonts/TitilliumWeb-Italic.ttf"); font-style: italic; }
+
+:root {
+  --chassis: #2c2d30; --chassis-hi: #3a3b3f; --plate: #121214; --plate-line: #343438;
+  --red: #e22626; --red-dim: #96201c; --white: #ececE8; --grey: #9a9aa0;
+  --lcd: #b0bec4; --lcd-hi: #c4d0d5; --ink: #161e28; --wood: #6b2a1c; --wood-hi: #8a3a26;
+}
+@page { size: A4; margin: 0; }
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: "Titillium", sans-serif; font-size: 10.6pt; line-height: 1.5; color: var(--white);
+  background: var(--chassis); -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.page {
+  width: 210mm; min-height: 297mm; position: relative; page-break-after: always; overflow: hidden;
+  background:
+    linear-gradient(90deg, var(--wood) 0, var(--wood-hi) 3mm, var(--wood) 6mm, transparent 6mm),
+    linear-gradient(270deg, var(--wood) 0, var(--wood-hi) 3mm, var(--wood) 6mm, transparent 6mm),
+    repeating-linear-gradient(0deg, rgba(255,255,255,.012) 0 1px, rgba(0,0,0,.02) 1px 3px),
+    linear-gradient(180deg, #34353a, #26272a);
+  padding: 16mm 18mm 18mm 18mm;
+}
+.page.tight { font-size: 9.7pt; line-height: 1.42; }
+.page.tight .plate { padding: 3mm 4mm; }
+.page:last-child { page-break-after: auto; }
+.folio { position: absolute; bottom: 8mm; left: 18mm; right: 18mm; display: flex; justify-content: space-between;
+  font-size: 8pt; color: var(--grey); letter-spacing: .08em; text-transform: uppercase; }
+.folio b { color: var(--red); }
+
+/* logo */
+.logo { font-weight: 900; letter-spacing: .01em; display: inline-flex; align-items: center; gap: .3em; }
+.logo .bar { display: inline-block; width: 2px; background: var(--white); align-self: stretch; margin: .12em .05em; }
+.logo .ti { color: var(--red); }
+
+/* section title like the panel's section headers */
+h1 { margin: 0 0 6mm 0; display: inline-block; font-weight: 700; font-size: 17pt; letter-spacing: .04em;
+  text-transform: uppercase; background: #0a0a0b; border: 1px solid #46464a; border-radius: 4px; padding: 1mm 5mm; }
+h1 .n { color: var(--red); margin-right: 3mm; }
+h2 { font-size: 12.5pt; text-transform: uppercase; letter-spacing: .05em; margin: 6mm 0 2mm; color: var(--white);
+  border-bottom: 1px solid var(--plate-line); padding-bottom: 1mm; }
+h2::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px;
+  background: radial-gradient(circle at 40% 40%, #ff7a6a, var(--red) 55%, #7a0e0a); box-shadow: 0 0 6px rgba(255,40,30,.8); vertical-align: 1px; }
+h3 { font-size: 10.8pt; color: var(--red); margin: 4mm 0 1mm; text-transform: uppercase; letter-spacing: .04em; }
+p { margin: 0 0 2.4mm; }
+a { color: var(--red); text-decoration: none; }
+b, strong { color: #fff; }
+code, .mono { font-family: "DejaVu Sans Mono", monospace; font-size: 8.8pt; background: #0d0d0f; color: #e8d6a8;
+  border: 1px solid #2c2c30; border-radius: 3px; padding: 0 3px; }
+
+.plate { background: var(--plate); border: 1px solid var(--plate-line); border-radius: 6px; padding: 4mm 5mm;
+  box-shadow: 0 3px 10px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.03); margin: 3mm 0; }
+.lcd { background: linear-gradient(180deg, var(--lcd-hi), var(--lcd)); color: var(--ink); border-radius: 4px;
+  border: 5px solid #0f0f11; box-shadow: inset 0 0 8px rgba(0,0,0,.25), 0 2px 6px rgba(0,0,0,.5);
+  padding: 3mm 4mm; font-weight: 600; margin: 3mm 0; }
+.lcd b, .lcd strong { color: var(--ink); }
+.lcd .strip { background: var(--ink); color: var(--lcd); display: inline-block; padding: 0 2mm; border-radius: 2px; font-weight: 700;
+  margin-right: 2mm; }
+.shot { width: 100%; border-radius: 4px; border: 1px solid #000; box-shadow: 0 4px 14px rgba(0,0,0,.6); display: block; margin: 2mm 0 1mm; }
+.cap { font-size: 8.6pt; color: var(--grey); margin-bottom: 3mm; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 5mm; }
+.three { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; }
+
+table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm; font-size: 9.6pt; }
+th { text-align: left; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: 8.4pt; color: var(--grey);
+  border-bottom: 1px solid #4a4a50; padding: 1.4mm 2mm; }
+td { border-bottom: 1px solid #2a2a2e; padding: 1.6mm 2mm; vertical-align: top; }
+td.k { white-space: nowrap; font-weight: 700; color: #fff; }
+.key { display: inline-block; min-width: 14mm; text-align: center; font-weight: 700; font-size: 8.2pt; letter-spacing: .04em;
+  color: #fff; background: linear-gradient(180deg, #6a6a70, #4a4a50); border: 1px solid #8c8c92; border-radius: 3px;
+  padding: .2mm 2mm; box-shadow: 0 2px 3px rgba(0,0,0,.6); }
+.key.red { background: linear-gradient(180deg, #e94a3a, #a81c16); border-color: #f07a6a; }
+.led { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 40% 40%, #ff7a6a, var(--red) 55%, #7a0e0a);
+  box-shadow: 0 0 5px rgba(255,40,30,.9); margin-right: 5px; vertical-align: 0; }
+.note { border-left: 3px solid var(--red); background: rgba(226,38,38,.07); padding: 2.4mm 4mm; margin: 3mm 0; border-radius: 0 4px 4px 0; }
+.note.warn { border-color: #e0a020; background: rgba(224,160,32,.08); }
+.note b:first-child { color: var(--red); text-transform: uppercase; letter-spacing: .05em; font-size: 9pt; }
+.note.warn b:first-child { color: #e0a020; }
+ol, ul { margin: 0 0 3mm; padding-left: 6mm; }
+li { margin-bottom: 1mm; }
+.steps li::marker { color: var(--red); font-weight: 700; }
+.toc { columns: 2; column-gap: 10mm; font-size: 10.4pt; }
+.toc div { break-inside: avoid; padding: 1.2mm 0; border-bottom: 1px dotted #3c3c40; display: flex; justify-content: space-between; }
+.toc span.n { color: var(--red); font-weight: 700; width: 9mm; display: inline-block; }
+.tree { font-family: "DejaVu Sans Mono", monospace; font-size: 8.8pt; line-height: 1.55; white-space: pre; color: var(--ink); }
+
+/* cover */
+.cover { display: flex; flex-direction: column; justify-content: space-between; padding: 0; }
+.cover .top { padding: 26mm 22mm 0; }
+.cover .big { font-size: 64pt; line-height: 1; }
+.cover .big .bar { width: 5px; }
+.cover .tag { color: var(--grey); letter-spacing: .18em; text-transform: uppercase; font-size: 10pt; margin-top: 4mm; }
+.cover .title { font-size: 26pt; font-weight: 700; margin-top: 18mm; letter-spacing: .02em; }
+.cover .sub { font-size: 13pt; color: var(--grey); }
+.cover .hero { margin: 10mm 22mm 0; }
+.cover .credits { margin: 0 22mm 22mm; display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; }
+.cover .credits .plate { margin: 0; }
+.cover .credits .who { font-size: 13pt; font-weight: 700; color: #fff; }
+.cover .credits .role { color: var(--red); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 8.4pt; }
+.cover .credits .what { font-size: 9.2pt; color: #cfcfd2; margin-top: 1mm; }
+</style>
+</head>
+<body>
+
+<!-- ============================================================ CAPA -->
+<section class="page cover">
+  <div class="top">
+    <div class="logo big">INFEKTED<span class="bar"></span><span class="ti">TI</span></div>
+    <div class="tag">Virtual Analogue · InfeKt-FM1 Engine · for Akai MPC</div>
+    <div class="title">Manual do usuário</div>
+    <div class="sub">Versão 1.0.0 · MPC OS 3.10.1 ou mais novo · MPCs de 32 bits (Key 61, Key 37, Live, One, X, Force) e de 64 bits</div>
+  </div>
+  <div class="hero"><img class="shot" src="img/TUI-1-OSC_1.png" alt="Painel do Infekted TI, página OSC 1"></div>
+  <div class="credits">
+    <div class="plate">
+      <div class="role">Motor de síntese</div>
+      <div class="who">J0KERPACK</div>
+      <div class="what">Criador do <b>InfeKt-FM1</b>, o sintetizador virtual analógico cujo motor faz todo o som do Infekted TI.
+        <br>github.com/j0kerpack/InfeKt-FM1 · GPL-3.0-only</div>
+    </div>
+    <div class="plate">
+      <div class="role">Infekted TI para MPC</div>
+      <div class="who">Carlos H L Feijão <span style="color:var(--grey);font-weight:600">(Synth Patch Vault)</span></div>
+      <div class="what">GUI, leitura de arquivos do Virus TI, bancos de usuário, favoritos, gerenciador de arquivos,
+        librarian e portabilidade para o ambiente MPC.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ SUMÁRIO + CRÉDITOS -->
+<section class="page tight">
+  <h1>Sumário</h1>
+  <div class="toc">
+    <div><span><span class="n">1</span>Créditos e licença</span><span>2</span></div>
+    <div><span><span class="n">2</span>Instalação</span><span>3</span></div>
+    <div><span><span class="n">3</span>Visão geral do painel</span><span>4</span></div>
+    <div><span><span class="n">4</span>Navegação rápida: BANK e PATCH</span><span>5</span></div>
+    <div><span><span class="n">5</span>Páginas de edição</span><span>6</span></div>
+    <div><span><span class="n">6</span>Favoritos</span><span>9</span></div>
+    <div><span><span class="n">7</span>BROWSER: gerenciador de arquivos</span><span>10</span></div>
+    <div><span><span class="n">8</span>Arquivos do Virus TI</span><span>11</span></div>
+    <div><span><span class="n">9</span>Bancos de usuário (IMPORT)</span><span>12</span></div>
+    <div><span><span class="n">10</span>LIBRARIAN</span><span>13</span></div>
+    <div><span><span class="n">11</span>Os bancos na lista de programas do MPC</span><span>15</span></div>
+    <div><span><span class="n">12</span>Onde ficam seus dados</span><span>15</span></div>
+    <div><span><span class="n">13</span>Solução de problemas</span><span>16</span></div>
+    <div><span><span class="n">14</span>Histórico de versões</span><span>17</span></div>
+  </div>
+
+  <h1 style="margin-top:6mm"><span class="n">1</span>Créditos e licença</h1>
+  <div class="two">
+    <div class="plate">
+      <h3 style="margin-top:0">O motor: InfeKt-FM1, por J0KERPACK</h3>
+      <p>Todo o som do Infekted TI vem do motor de síntese do <b>InfeKt-FM1</b> (versão 1.26.0), criado por
+      <b>J0KERPACK</b>: um sintetizador virtual analógico no estilo Virus, escrito originalmente como firmware para o
+      M-VAVE FM-1. Osciladores, filtros, envelopes, LFOs, matriz de modulação, arpejador, efeitos e o shimmer são
+      trabalho dele. O Infekted TI usa esse motor sem alterá-lo.</p>
+      <p>Site e guia: <a>j0kerpack.github.io/InfeKt-FM1</a><br>
+      Código: <a>github.com/j0kerpack/InfeKt-FM1</a><br>
+      Apoie o autor: <a>ko-fi.com/j0kerpack</a></p>
+      <p style="font-size:9pt;color:var(--grey)">Motor © 2026 J0KERPACK, licença GNU GPL 3.0 (GPL-3.0-only), com a
+      permissão adicional descrita em <code>LICENSE-ADDITIONAL-PERMISSION.md</code>.</p>
+    </div>
+    <div class="plate">
+      <h3 style="margin-top:0">Infekted TI para MPC: Carlos H L Feijão (Synth Patch Vault)</h3>
+      <ul>
+        <li><b>GUI</b>: o painel inteiro, desenhado no visual de um Virus TI: chassi grafite, LCDs, LEDs e laterais de madeira.</li>
+        <li><b>Leitura de arquivos do Virus TI</b> (TI, TI2, Snow, inclusive bancos do Virus Control).</li>
+        <li><b>Bancos de usuário</b>, <b>favoritos</b> com 128 posições, <b>gerenciador de arquivos</b> e <b>librarian</b>.</li>
+        <li><b>Portabilidade para o ambiente MPC</b>: o plugin nativo para o MPC OS (32 e 64 bits).</li>
+      </ul>
+      <p>Código-fonte do Infekted TI: <a>github.com/chlfeijao/infekt-mpc</a></p>
+    </div>
+  </div>
+  <div class="plate">
+    <h3 style="margin-top:0">Licença e marcas</h3>
+    <p>Como usa o motor do InfeKt-FM1, o Infekted TI também é distribuído sob a <b>GNU GPL 3.0</b>: você pode usar, estudar,
+    modificar e redistribuir, desde que o código-fonte acompanhe e a mesma licença seja mantida. O plugin usa o
+    <b>MPC Plugin SDK 1.2</b> da inMusic (licença MIT).</p>
+    <p style="font-size:9pt;color:var(--grey)">Akai Professional e MPC são marcas da inMusic Brands. Access e Virus são marcas da Access Music
+    Electronics. O Infekted TI é um projeto independente, sem ligação com essas empresas, e não usa nenhum código, ROM ou
+    som delas: o visual é uma homenagem e a leitura dos arquivos .syx segue o formato publicado.</p>
+  </div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>2</b></span></div>
+</section>
+
+<!-- ============================================================ INSTALAÇÃO -->
+<section class="page">
+  <h1><span class="n">2</span>Instalação</h1>
+  <h2>O que você precisa</h2>
+  <ul>
+    <li>Um MPC ou Force com <b>MPC OS 3.10.1 ou mais novo</b>. O pacote traz as duas versões do plugin: 32 bits (MPC Key 61, Key 37, Live, Live II, One, One+, X, X SE, Force) e 64 bits (MPCs de geração nova).</li>
+    <li>Um pendrive, cartão SD ou SSD interno para instalar o plugin e, de preferência, um SSD para seus bancos.</li>
+    <li>O arquivo <code>infekted-ti-1.0.0-mpc.zip</code>.</li>
+  </ul>
+  <h2>Passo a passo</h2>
+  <ol class="steps">
+    <li>No MPC, abra <b>Menu › Preferences › Enhancements (Beta)</b> e ligue <b>Enable Enhancements</b> e <b>External Plugin Support</b>. Espere alguns segundos antes de reiniciar.</li>
+    <li>Na raiz do drive (pendrive, SD ou SSD), crie uma pasta chamada exatamente <code>VST2 Plugins</code>.</li>
+    <li>Descompacte o zip no computador e copie a pasta <code>InfeKt - VST - Infekted TI</code> inteira para dentro de <code>VST2 Plugins</code>.</li>
+    <li>Conecte o drive no MPC. Num pendrive ou SD não é preciso reiniciar. No SSD interno, reinicie.</li>
+    <li>Numa trilha, escolha o plugin <b>Infekted TI</b> (fabricante <b>InfeKt</b>) na lista de <b>External Plugins</b>.</li>
+  </ol>
+  <div class="note"><b>Dica</b> Na primeira vez que você usar <span class="key">IMPORT</span> ou <span class="key red">FAV</span>, o Infekted TI cria a pasta
+    <code>INFECTED TI FAV</code> na raiz do SSD. Se quiser escolher outro drive, crie você mesmo essa pasta na raiz dele antes: o plugin usa a primeira que encontrar.</div>
+  <h2>Polifonia e CPU</h2>
+  <p>O parâmetro <b>Max Voices</b> (1 a 32, padrão 16) limita quantas vozes o motor toca ao mesmo tempo. Nos MPCs de 32 bits,
+  comece com 16 e suba só se a CPU do projeto permitir. Patches com unison, shimmer e reverb longos são os mais pesados.</p>
+  <h2>Mais de uma instância</h2>
+  <p>O motor guarda todo o estado dentro de cada instância, então você pode ter o Infekted TI em várias trilhas. Cada uma tem seus
+  próprios sons; os favoritos e os bancos de usuário são compartilhados, porque ficam no SSD.</p>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>3</b></span></div>
+</section>
+
+<!-- ============================================================ VISÃO GERAL -->
+<section class="page tight">
+  <h1><span class="n">3</span>Visão geral do painel</h1>
+  <img class="shot" style="width:68%;margin-left:auto;margin-right:auto" src="img/TUI-1-OSC_1.png" alt="">
+  <div class="cap">O cabeçalho é igual em todas as páginas: logo, teclas BANK e PATCH, tecla FAV e o LCD.</div>
+  <table>
+    <tr><th>Parte</th><th>O que faz</th></tr>
+    <tr><td class="k">LCD do cabeçalho</td><td>Linha 1: a página (por exemplo <b>OSC · OSCILLATOR 1</b>) e, à direita, o banco e a posição escolhidos com BANK/PATCH. Linha 2: o nome do som que está tocando e, à direita, as mensagens da tecla FAV.</td></tr>
+    <tr><td class="k"><span class="key">◄</span> <span class="key">►</span> BANK</td><td>Troca de banco salvo (favoritos, bancos de usuário e de fábrica) e carrega o primeiro som. Veja o capítulo 4.</td></tr>
+    <tr><td class="k"><span class="key">◄</span> <span class="key">►</span> PATCH</td><td>Anda pelos sons do banco escolhido.</td></tr>
+    <tr><td class="k"><span class="key red">♥ FAV</span></td><td>Guarda o som atual, com as edições, na próxima posição livre dos favoritos. Veja o capítulo 6.</td></tr>
+    <tr><td class="k">Seções</td><td>Cada página tem até quatro seções (placas pretas com título). Tocar num knob leva a seção dele para os 4 Q-Links (no Key 61, cada seção é uma fileira de Q-Links). No BROWSER e no LIBRARIAN, os Q-Links são os knobs de navegação.</td></tr>
+    <tr><td class="k"><span class="led"></span>LEDs no título</td><td>Na primeira seção, os LEDs trocam de sub-página (por exemplo OSC 1 · OSC 2 · OSC 3). As teclas de função do MPC fazem o mesmo.</td></tr>
+  </table>
+  <h2>As teclas de função e as páginas</h2>
+  <table>
+    <tr><th>Tecla</th><th>Sub-páginas</th><th>Conteúdo</th></tr>
+    <tr><td class="k">OSC / MIX</td><td>OSC 1 · OSC 2 · OSC 3</td><td>Osciladores, mixer, sub e ruído</td></tr>
+    <tr><td class="k">FILT / ENV</td><td>FILT/ENV</td><td>Filtros 1 e 2, roteamento, envelopes de filtro e amplificador</td></tr>
+    <tr><td class="k">MOD / ARP</td><td>LFO 1 · LFO 2 · LFO 3 · MTX A · MTX B · ARP</td><td>LFOs, matriz de modulação (6 slots), arpejador, patch e teclado</td></tr>
+    <tr><td class="k">EFFECTS</td><td>FX 1 · FX 2 · SHIMMER</td><td>Delay, chorus, distorção, reverb, phaser, EQ, shimmer, saturação e entrada</td></tr>
+    <tr><td class="k">BROWSER</td><td>BROWSER · LIBRARIAN</td><td>Gerenciador de arquivos e o librarian</td></tr>
+  </table>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>4</b></span></div>
+</section>
+
+<!-- ============================================================ NAVEGAÇÃO RÁPIDA -->
+<section class="page">
+  <h1><span class="n">4</span>Navegação rápida: BANK e PATCH</h1>
+  <p>Você não precisa sair da página que está editando para trocar de som. As teclas <span class="key">◄</span> <span class="key">►</span>
+  <b>BANK</b> e <span class="key">◄</span> <span class="key">►</span> <b>PATCH</b>, no cabeçalho de todas as páginas, percorrem os
+  seus bancos salvos e os de fábrica.</p>
+  <div class="lcd"><span class="strip">OSC</span> OSCILLATOR 1 <span style="float:right">FAVORITES&nbsp;&nbsp;012</span><br>
+    <span style="font-size:14pt;font-weight:700">HouseTip</span></div>
+  <h2>A ordem dos bancos</h2>
+  <ol class="steps">
+    <li><b>FAVORITES</b>: suas 128 posições de favoritos (quando houver algum).</li>
+    <li><b>Bancos de usuário</b>, em ordem alfabética: os que você importou e os que montou no librarian.</li>
+    <li><b>Bancos de fábrica</b> do Infekted TI (A e B).</li>
+  </ol>
+  <table>
+    <tr><th>Tecla</th><th>O que faz</th></tr>
+    <tr><td class="k">BANK ►</td><td>Vai para o próximo banco e carrega o primeiro som dele. Do último banco, volta ao primeiro. Bancos vazios são pulados.</td></tr>
+    <tr><td class="k">BANK ◄</td><td>Vai para o banco anterior.</td></tr>
+    <tr><td class="k">PATCH ►</td><td>Carrega o próximo som do banco. Posições vazias são puladas; depois do último, volta ao primeiro.</td></tr>
+    <tr><td class="k">PATCH ◄</td><td>Carrega o som anterior.</td></tr>
+  </table>
+  <div class="note"><b>Sempre atualizado</b> A lista de bancos é lida de novo a cada toque em BANK, e o banco é relido a cada toque em PATCH.
+  Um banco que você acabou de importar, criar ou mudar no librarian já aparece, sem recarregar o plugin.</div>
+  <div class="note warn"><b>Edições</b> Carregar outro som troca o som que está tocando. Se você editou um som e quer guardá-lo, aperte
+  <span class="key red">FAV</span> antes.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>5</b></span></div>
+</section>
+
+<!-- ============================================================ EDIÇÃO 1 -->
+<section class="page">
+  <h1><span class="n">5</span>Páginas de edição</h1>
+  <p>As páginas de edição mostram os parâmetros do motor InfeKt-FM1 agrupados como no painel de um Virus. Cada knob mostra seu valor
+  em vermelho; tocar duas vezes no knob (ou apertar o push do data wheel com ele em foco) abre o controle grande do MPC, e os parâmetros de lista (formas de onda, modos, destinos) abrem um menu.</p>
+  <h2>OSC / MIX</h2>
+  <img class="shot" src="img/TUI-1-OSC_1.png" alt="">
+  <div class="cap">OSC 1: oscilador 1 e o mixer. OSC 2 e OSC 3 trazem os outros dois osciladores.</div>
+  <h2>FILT / ENV</h2>
+  <img class="shot" src="img/TUI-4-FILT_ENV.png" alt="">
+  <div class="cap">Filtros 1 e 2, roteamento dos filtros, envelope de filtro e envelope de amplificador.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>6</b></span></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0">MOD / ARP</h2>
+  <div class="two" style="grid-template-columns:1fr 1fr 1fr;gap:4mm">
+    <div><img class="shot" src="img/TUI-5-LFO_1.png" alt=""><div class="cap">LFO 1 (LFO 2 e 3 iguais): forma, velocidade, sincronia e destinos.</div></div>
+    <div><img class="shot" src="img/TUI-8-MTX_A.png" alt=""><div class="cap">MTX A e MTX B: os seis slots da matriz de modulação.</div></div>
+    <div><img class="shot" src="img/TUI-10-ARP.png" alt=""><div class="cap">ARP: arpejador (segue o andamento do MPC), groove, patch, afinação e teclado.</div></div>
+  </div>
+  <h2>EFFECTS</h2>
+  <div class="two" style="grid-template-columns:1fr 1fr 1fr;gap:4mm">
+    <div><img class="shot" src="img/TUI-11-FX_1.png" alt=""><div class="cap">FX 1: delay, chorus e distorção.</div></div>
+    <div><img class="shot" src="img/TUI-12-FX_2.png" alt=""><div class="cap">FX 2: reverb, phaser e EQ.</div></div>
+    <div><img class="shot" src="img/TUI-13-SHIMMER.png" alt=""><div class="cap">SHIMMER: o shimmer do InfeKt-FM1, EQ, saturação e entrada.</div></div>
+  </div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>7</b></span></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0">Dicas de edição</h2>
+  <table>
+    <tr><th>Situação</th><th>Como fazer</th></tr>
+    <tr><td class="k">Ajuste fino</td><td>Toque no knob e use o data wheel: ele anda um passo de cada vez.</td></tr>
+    <tr><td class="k">Mexer com as mãos</td><td>Toque em qualquer knob da seção: os 4 Q-Links passam a controlar aquela seção.</td></tr>
+    <tr><td class="k">Escolher de uma lista</td><td>Knobs de lista (formas de onda, modos de filtro, destinos) abrem um menu com dois toques ou com o push do wheel.</td></tr>
+    <tr><td class="k">Valores bipolares</td><td>Knobs com centro (pan, quantidade de modulação, detune) mostram o valor com sinal: <b>-12</b>, <b>0</b>, <b>+24</b>.</td></tr>
+    <tr><td class="k">Automação</td><td>Todos os parâmetros do som podem ser gravados como automação numa sequência do MPC.</td></tr>
+    <tr><td class="k">Guardar o som</td><td>O projeto do MPC salva o som inteiro, com as edições. Para usar o som em outros projetos, aperte <span class="key red">FAV</span> ou copie-o para um banco no librarian.</td></tr>
+  </table>
+  <div class="note"><b>Parâmetros sem lugar no painel</b> Alguns ajustes secundários do motor (por exemplo destinos extras de velocity, inclinações e cor do ruído)
+  não têm knob no painel, mas continuam no som: vêm dos patches carregados e são salvos com eles.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>8</b></span></div>
+</section>
+
+<!-- ============================================================ FAVORITOS -->
+<section class="page">
+  <h1><span class="n">6</span>Favoritos</h1>
+  <p>A tecla <span class="key red">♥ FAV</span>, no cabeçalho de todas as páginas, guarda o som <b>exatamente como está tocando</b>,
+  com todas as edições, na primeira posição livre das <b>128 posições</b> de favoritos.</p>
+  <div class="lcd"><span class="strip">FILTER</span> FILTERS · ENVELOPES<br>
+    <span style="font-size:14pt;font-weight:700">HouseTip</span><span style="float:right;color:var(--red);font-weight:700">STORED IN FAV 012</span></div>
+  <table>
+    <tr><th>Mensagem no LCD</th><th>Significado</th></tr>
+    <tr><td class="k">STORED IN FAV 012</td><td>O som foi guardado na posição 12.</td></tr>
+    <tr><td class="k">ALREADY IN FAV 012</td><td>Esse som, idêntico, já está na posição 12. Nada é duplicado.</td></tr>
+    <tr><td class="k">FAVORITES FULL (128)</td><td>As 128 posições estão ocupadas. Libere uma no librarian (DELETE).</td></tr>
+    <tr><td class="k">FAV FAILED: …</td><td>O MPC não deixou gravar no drive. Veja o capítulo 13.</td></tr>
+  </table>
+  <p>A mensagem some sozinha depois de 4 segundos.</p>
+  <h2>Usar os favoritos</h2>
+  <ul>
+    <li><b>Do cabeçalho:</b> <span class="key">BANK ►</span> até <b>FAVORITES</b>, depois <span class="key">PATCH ►</span>.</li>
+    <li><b>No BROWSER:</b> a raiz tem a entrada <b>FAVORITES</b>, com as 128 posições ("012 Nome" ou "012 ---" para vazias).</li>
+    <li><b>Na lista de programas do MPC:</b> como <b>FAV 012 Nome</b> (capítulo 11).</li>
+    <li><b>No LIBRARIAN:</b> para reordenar (SWAP), apagar (DELETE), renomear ou copiar para um banco.</li>
+  </ul>
+  <div class="note"><b>Cópia, não atalho</b> Cada favorito é uma cópia completa do som. Ele continua igual mesmo que o banco de onde o som veio mude ou seja apagado.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>9</b></span></div>
+</section>
+
+<!-- ============================================================ BROWSER -->
+<section class="page">
+  <h1><span class="n">7</span>BROWSER: gerenciador de arquivos</h1>
+  <img class="shot" src="img/TUI-14-BROWSER.png" alt="">
+  <div class="cap">Ilustração: um banco .syx aberto no BROWSER, com o som 057 selecionado.</div>
+  <p>O BROWSER funciona como o Explorer do Windows: pastas e arquivos numa lista, um item por vez, com <b>..</b> para subir.</p>
+  <div class="two">
+    <div>
+      <h3>Os níveis</h3>
+      <ul>
+        <li><b>DRIVES</b> (raiz): FAVORITES, USER BANKS, INFEKTED (bancos de fábrica) e cada drive do MPC (SSD, SD, pendrives).</li>
+        <li><b>Pasta</b>: <b>..</b>, as sub-pastas e os arquivos <code>.syx</code> e <code>.mid</code>.</li>
+        <li><b>Arquivo</b>: <b>..</b> e os sons, numerados ("001 Nome").</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Controles</h3>
+      <table style="margin-top:0">
+        <tr><td class="k">Data wheel</td><td>Move o cursor um item por clique.</td></tr>
+        <tr><td class="k">Push do wheel</td><td>Abre o item ou carrega o som.</td></tr>
+        <tr><td class="k"><span class="key">OPEN</span></td><td>O mesmo que o push.</td></tr>
+        <tr><td class="k"><span class="key">BACK</span></td><td>Sobe um nível e volta ao item de onde você veio.</td></tr>
+        <tr><td class="k"><span class="key">RESCAN</span></td><td>Lê os drives de novo (depois de plugar um pendrive).</td></tr>
+        <tr><td class="k"><span class="key">IMPORT</span></td><td>Copia o banco para os bancos de usuário (capítulo 9).</td></tr>
+      </table>
+    </div>
+  </div>
+  <h3>Os quatro knobs (Q-Links)</h3>
+  <table>
+    <tr><td class="k">SCROLL</td><td>Cursor, um item de cada vez, como o wheel.</td><td class="k">PAGE</td><td>Pula de 8 em 8 itens.</td></tr>
+    <tr><td class="k">A – Z</td><td>Vai ao primeiro item que começa com a letra.</td><td class="k">DRIVE</td><td>Vai direto para a raiz de um drive.</td></tr>
+  </table>
+  <p>A linha de status mostra a posição e o total (por exemplo <b>58/129 · 128 patches</b>) e as mensagens do IMPORT. Cada pasta mostra até 512 itens.</p>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>10</b></span></div>
+</section>
+
+<!-- ============================================================ VIRUS TI -->
+<section class="page">
+  <h1><span class="n">8</span>Arquivos do Virus TI</h1>
+  <p>O Infekted TI lê bancos e sons de todas as gerações do formato Virus:</p>
+  <table>
+    <tr><th>Formato</th><th>Como é lido</th></tr>
+    <tr><td class="k">Virus A, B, C (.syx)</td><td>Single dumps de 267 bytes, lidos direto.</td></tr>
+    <tr><td class="k">Virus TI, TI2, Snow (.syx)</td><td>Single dumps de 524 bytes e as variações de 518 a 536 bytes gravadas pelo Virus Control. Ver abaixo.</td></tr>
+    <tr><td class="k">Bancos do Virus Control (.mid)</td><td>Os dumps dentro de um Standard MIDI File são encontrados e lidos.</td></tr>
+    <tr><td class="k">Arquivos crus</td><td>Arquivos de sons de 256 bytes em sequência, sem cabeçalho.</td></tr>
+    <tr><td class="k">Bancos do InfeKt-FM1</td><td>Inclusive a extensão de shimmer do InfeKt (8 valores, 12 rotas e W GLIDE).</td></tr>
+  </table>
+  <h2>Como um som de TI é convertido</h2>
+  <ol class="steps">
+    <li>As páginas <b>A e B</b> do som (os parâmetros clássicos) são lidas: é o que o motor toca.</li>
+    <li>As páginas <b>C e D</b>, exclusivas do TI (osciladores wavetable, hypersaw e grain, efeitos e destinos extras do TI), não existem no motor e ficam de fora.</li>
+    <li>Nos sons do sistema "D2" em diante, o modo do arpejador muda de lugar: ele é devolvido à posição clássica.</li>
+    <li>Os modos analógicos do filtro 1 do TI (1, 2, 3 e 4 polos) viram os do motor: 1 polo vira 2 polos, 3 polos vira 4 polos.</li>
+  </ol>
+  <div class="note warn"><b>O som muda um pouco</b> Um som de TI que depende das páginas C/D (wavetables, hypersaw, efeitos do TI) vai soar diferente.
+  Os que usam os osciladores clássicos ficam bem próximos. Seu arquivo original nunca é alterado: guarde-o se um dia precisar do patch completo num Virus TI real.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>11</b></span></div>
+</section>
+
+<!-- ============================================================ IMPORT -->
+<section class="page">
+  <h1><span class="n">9</span>Bancos de usuário (IMPORT)</h1>
+  <p>Um banco de usuário é um banco seu, guardado no SSD e incorporado ao Infekted TI: aparece no BROWSER (como
+  <b>USER BANKS</b>), nas teclas BANK/PATCH, no librarian e na lista de programas do MPC.</p>
+  <h2>Importar um banco</h2>
+  <ol class="steps">
+    <li>No BROWSER, abra o arquivo <code>.syx</code> (ou deixe o cursor sobre ele na pasta).</li>
+    <li>Aperte <span class="key">IMPORT</span>.</li>
+    <li>O status mostra <b>Importing…</b> e depois <b>IMPORTED 128 &gt; USER BANKS</b>.</li>
+  </ol>
+  <p>O banco inteiro (até 128 sons) é copiado para <code>INFECTED TI FAV/USER BANKS/&lt;nome&gt;.syx</code>. Importar de novo o mesmo
+  banco não cria cópia ("Already imported"). Um nome já usado por outro banco ganha " (2)".</p>
+  <h2>Como o banco é gravado</h2>
+  <ul>
+    <li>Em <b>formato padrão de Virus C</b> (singles de 267 bytes, banco A, programas 1 a 128), mais o bloco de shimmer do InfeKt quando o som tem shimmer. Outros editores de Virus abrem o arquivo.</li>
+    <li>Sons de TI são gravados como o motor os toca (páginas A/B). O arquivo original não é tocado.</li>
+    <li>A gravação é <b>segura</b>: o banco é escrito num arquivo temporário oculto, gravado no disco, relido e conferido, e só então recebe o nome final.
+      Uma queda de energia ou disco cheio deixa o arquivo antigo ou nenhum, nunca meio banco.</li>
+  </ul>
+  <h2>Mensagens</h2>
+  <table>
+    <tr><td class="k">IMPORTED 67 &gt; USER BANKS</td><td>Pronto: 67 sons importados.</td></tr>
+    <tr><td class="k">Already imported: Nome</td><td>Esse banco, idêntico, já está nos bancos de usuário.</td></tr>
+    <tr><td class="k">Already a user bank</td><td>O arquivo aberto já é um banco de usuário.</td></tr>
+    <tr><td class="k">Select a .syx file to import</td><td>O cursor não está num arquivo nem dentro de um.</td></tr>
+    <tr><td class="k">WRITE FAILED: …</td><td>O MPC não deixou gravar. Veja o capítulo 13.</td></tr>
+  </table>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>12</b></span></div>
+</section>
+
+<!-- ============================================================ LIBRARIAN -->
+<section class="page">
+  <h1><span class="n">10</span>LIBRARIAN</h1>
+  <img class="shot" src="img/TUI-15-LIBRARIAN.png" alt="">
+  <div class="cap">Ilustração: copiando sons de um banco .syx (SOURCE, à esquerda) para o banco de usuário "MY LEADS" (TARGET, à direita).</div>
+  <p>Abra com a tecla <b>BROWSER</b> apertada de novo, ou com o LED <span class="led"></span><b>LIBRARIAN</b> no alto da página.
+  O librarian monta bancos personalizados com sons de vários bancos.</p>
+  <div class="two">
+    <div class="plate">
+      <h3 style="margin-top:0">SOURCE (esquerda)</h3>
+      <p>Um navegador completo, como o BROWSER: qualquer drive, pasta e banco, os USER BANKS e os FAVORITES. Bancos de drives são só leitura;
+      bancos de usuário e favoritos podem perder sons com MOVE.</p>
+    </div>
+    <div class="plate">
+      <h3 style="margin-top:0">TARGET (direita)</h3>
+      <p>A <b>LIBRARY</b>: FAVORITES e todos os bancos de usuário. Abra um para ver as <b>128 posições</b>, inclusive as vazias ("004 ---").
+      É sempre nele que COPY, MOVE, SWAP, DELETE e RENAME agem.</p>
+    </div>
+  </div>
+  <h2>Controles</h2>
+  <table>
+    <tr><td class="k">Tocar numa lista</td><td>O data wheel passa a mover o cursor daquela lista (a borda vermelha mostra qual).</td></tr>
+    <tr><td class="k">Push do wheel</td><td>Abre a pasta, o arquivo ou o banco, ou <b>toca o som</b> para você ouvir antes de copiar.</td></tr>
+    <tr><td class="k">SRC SCROLL · SRC PAGE</td><td>Q-Links do SOURCE: um item / 8 itens.</td></tr>
+    <tr><td class="k">TGT SCROLL · TGT PAGE</td><td>Q-Links do TARGET: um item / 8 itens.</td></tr>
+  </table>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>13</b></span></div>
+</section>
+
+<section class="page">
+  <h2 style="margin-top:0">As operações</h2>
+  <table>
+    <tr><th>Tecla</th><th>O que faz</th></tr>
+    <tr><td class="k"><span class="key">COPY &gt;</span></td><td>Copia o som sob o cursor da esquerda para a posição sob o cursor da direita (substitui o que estiver lá). O cursor da direita desce uma posição, para você copiar vários em sequência.</td></tr>
+    <tr><td class="k"><span class="key">MOVE &gt;</span></td><td>Igual ao COPY, e depois esvazia a posição de origem. Só funciona quando a origem é um banco de usuário ou os favoritos ("Source is read-only: use COPY" nos outros casos). Dentro do mesmo banco, move o som de lugar.</td></tr>
+    <tr><td class="k"><span class="key">SWAP</span></td><td>O primeiro toque marca a posição (aparece <b>*</b> e "SWAP…"); mova o cursor e toque de novo para trocar as duas. Tocar de novo na mesma posição desmarca.</td></tr>
+    <tr><td class="k"><span class="key">DELETE</span></td><td>Esvazia a posição da direita. Na lista LIBRARY, sobre um banco, manda o banco para a pasta <code>TRASH</code> (nunca é apagado de verdade).</td></tr>
+    <tr><td class="k"><span class="key">RENAME</span></td><td>Renomeia o som sob o cursor (10 letras). Sobre <b>..</b> ou na lista LIBRARY, renomeia o banco (até 24 letras).</td></tr>
+    <tr><td class="k"><span class="key">NEW BANK</span></td><td>Cria um banco vazio ("NEW BANK") e já o abre à direita. Dê um nome com RENAME.</td></tr>
+    <tr><td class="k"><span class="key">UNDO</span></td><td>Desfaz a última mudança, qualquer que seja (até 32 passos), inclusive renomear e mandar para a TRASH. Um MOVE desfeito devolve os dois arquivos.</td></tr>
+  </table>
+  <h2>Renomear, letra por letra</h2>
+  <div class="lcd" style="width:60%"><span class="strip">RENAME PATCH</span><br><span style="font-size:15pt;font-weight:700">Hou[s]eTip__</span></div>
+  <ol class="steps">
+    <li>Ponha o cursor da direita no som (ou em <b>..</b> para o banco) e aperte <span class="key">RENAME</span>.</li>
+    <li>A letra entre colchetes é a que está sendo editada. Gire o <b>data wheel</b> para escolhê-la (espaço, A–Z, a–z, 0–9 e símbolos).</li>
+    <li><b>Push</b> passa para a próxima letra; <span class="key">DELETE</span> volta uma.</li>
+    <li><span class="key">RENAME</span> de novo (ou push depois da última letra) salva. <span class="key">UNDO</span> cancela.</li>
+  </ol>
+  <div class="note"><b>Não existe SAVE</b> Toda mudança é gravada no SSD na hora, de forma segura (capítulo 9). Não há o que esquecer de salvar, e uma queda de energia
+  não perde o banco. O <span class="key">UNDO</span> é a sua rede de proteção.</div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>14</b></span></div>
+</section>
+
+<!-- ============================================================ PROGRAMAS + DADOS -->
+<section class="page">
+  <h1><span class="n">11</span>Os bancos na lista de programas do MPC</h1>
+  <p>Além dos 256 sons de fábrica, os <b>FAVORITES</b> e todos os <b>bancos de usuário</b> entram na lista de programas do plugin, a mesma que o MPC
+  mostra para escolher presets:</p>
+  <div class="lcd">A001 j0kr waves · … · B128 · <b>FAV 001 HouseTip</b> · FAV 002 … · <b>MY LEADS 001 Razorblade</b> · …</div>
+  <ul>
+    <li>Nomes: <b>FAV 012 Nome</b> para favoritos e <b>&lt;banco&gt; 012 Nome</b> para bancos de usuário (até 24 letras). Posições vazias não entram.</li>
+    <li>Até 1536 sons além dos de fábrica.</li>
+    <li>O MPC lê essa lista <b>só quando carrega o plugin</b>. Bancos e favoritos novos aparecem nela na próxima vez que o plugin for carregado
+    (num projeto novo, ou ao reabrir o projeto). Enquanto isso, eles já estão disponíveis nas teclas BANK/PATCH e no BROWSER.</li>
+  </ul>
+
+  <h1 style="margin-top:8mm"><span class="n">12</span>Onde ficam seus dados</h1>
+  <div class="lcd tree">&lt;raiz do SSD&gt;/
+└── INFECTED TI FAV/
+    ├── FAVORITES.syx          128 posições (programa N-1 = posição N)
+    ├── USER BANKS/
+    │   ├── TrancePads.syx     bancos importados (IMPORT)
+    │   └── MY LEADS.syx       bancos montados no librarian
+    └── TRASH/                 bancos removidos com DELETE</div>
+  <ul>
+    <li>A pasta é criada na primeira vez que você usa IMPORT, FAV ou NEW BANK: no drive de onde veio o arquivo importado, ou no primeiro drive com "SSD" no nome.</li>
+    <li>Para usar outro drive, crie a pasta <code>INFECTED TI FAV</code> na raiz dele: o plugin usa a primeira que encontrar.</li>
+    <li>Todos os arquivos são <code>.syx</code> padrão: faça backup copiando a pasta para o computador. Para esvaziar a lixeira, apague a pasta <code>TRASH</code> no computador.</li>
+    <li>Reinstalar ou atualizar o plugin não mexe nessa pasta.</li>
+  </ul>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>15</b></span></div>
+</section>
+
+<!-- ============================================================ PROBLEMAS -->
+<section class="page">
+  <h1><span class="n">13</span>Solução de problemas</h1>
+  <table>
+    <tr><th>Sintoma</th><th>Causa provável e solução</th></tr>
+    <tr><td class="k">O plugin não aparece</td><td>Confira se External Plugin Support está ligado, se a pasta se chama exatamente <code>VST2 Plugins</code> na raiz do drive e se a pasta <code>InfeKt - VST - Infekted TI</code> foi copiada inteira.</td></tr>
+    <tr><td class="k">"No drives: press RESCAN"</td><td>Nenhum drive foi encontrado. Conecte o drive e aperte RESCAN.</td></tr>
+    <tr><td class="k">O SSD não aparece</td><td>Aperte RESCAN. Se continuar sem aparecer, o drive não está montado pelo MPC: veja se ele aparece no navegador do próprio MPC.</td></tr>
+    <tr><td class="k">WRITE FAILED / FAV FAILED</td><td>O drive está protegido contra gravação, cheio, ou o MPC não deixou o plugin gravar nele. Tente outro drive criando a pasta <code>INFECTED TI FAV</code> na raiz dele.</td></tr>
+    <tr><td class="k">Um banco não abre</td><td>O arquivo pode não ter singles de Virus (por exemplo só multis) ou estar corrompido. "No patches in this file" confirma.</td></tr>
+    <tr><td class="k">Um som de TI soa diferente</td><td>Ele usa recursos das páginas C/D do TI, que o motor não tem (capítulo 8).</td></tr>
+    <tr><td class="k">Estalos ou CPU alta</td><td>Baixe <b>Max Voices</b>, evite unison alto e reverb/shimmer longos em várias trilhas ao mesmo tempo.</td></tr>
+    <tr><td class="k">Banco novo não está na lista de programas</td><td>A lista é lida quando o plugin carrega (capítulo 11). Use BANK/PATCH ou recarregue o plugin.</td></tr>
+    <tr><td class="k">Apaguei algo sem querer</td><td>Use <span class="key">UNDO</span> no librarian (32 passos). Bancos apagados estão na pasta <code>TRASH</code>.</td></tr>
+  </table>
+  <h2>Como relatar um problema</h2>
+  <p>Abra uma issue em <a>github.com/chlfeijao/infekt-mpc</a> com o modelo do MPC, a versão do MPC OS, o que você fez e a mensagem exata da linha de status.
+  Problemas de som que também acontecem no InfeKt-FM1 original podem ser relatados ao autor do motor em <a>github.com/j0kerpack/InfeKt-FM1</a>.</p>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>16</b></span></div>
+</section>
+
+<!-- ============================================================ HISTÓRICO -->
+<section class="page">
+  <h1><span class="n">14</span>Histórico de versões</h1>
+  <table>
+    <tr><th>Versão</th><th>Novidades</th></tr>
+    <tr><td class="k">1.0.0</td><td>Teclas BANK e PATCH no cabeçalho de todas as páginas. Favoritos e bancos de usuário na lista de programas do MPC. Manual.</td></tr>
+    <tr><td class="k">0.6.0</td><td>LIBRARIAN: COPY, MOVE, SWAP, DELETE, RENAME, NEW BANK e UNDO, com gravação imediata.</td></tr>
+    <tr><td class="k">0.5.0</td><td>Favoritos: tecla FAV em todas as páginas, 128 posições, entrada FAVORITES no BROWSER.</td></tr>
+    <tr><td class="k">0.4.0</td><td>IMPORT de bancos inteiros para os bancos de usuário no SSD; drive USER BANKS.</td></tr>
+    <tr><td class="k">0.3.3</td><td>Leitura de bancos reais do Virus TI (Virus Control), mapeamento dos modos de filtro do TI.</td></tr>
+    <tr><td class="k">0.3.2</td><td>Leitura de singles do Virus TI e de bancos .mid.</td></tr>
+    <tr><td class="k">0.3.1</td><td>O BROWSER passa a responder aos Q-Links, ao data wheel e ao push no MPC.</td></tr>
+    <tr><td class="k">0.3.0</td><td>BROWSER no estilo Windows Explorer.</td></tr>
+    <tr><td class="k">0.2.0</td><td>Painel Infekted TI no visual do Virus TI.</td></tr>
+    <tr><td class="k">0.1</td><td>Primeiro port do motor InfeKt-FM1 para o MPC.</td></tr>
+  </table>
+  <div class="plate" style="margin-top:10mm;text-align:center">
+    <div class="logo" style="font-size:26pt">INFEKTED<span class="bar"></span><span class="ti">TI</span></div>
+    <p style="margin-top:3mm">Motor de síntese <b>InfeKt-FM1</b> por <b>J0KERPACK</b> · GPL-3.0-only<br>
+    GUI, leitura de arquivos do Virus TI, bancos de usuário, favoritos, gerenciador de arquivos, librarian e port para o MPC por
+    <b>Carlos H L Feijão (Synth Patch Vault)</b></p>
+  </div>
+  <div class="folio"><span>Infekted TI · Manual 1.0.0</span><span><b>17</b></span></div>
+</section>
+
+</body>
+</html>
