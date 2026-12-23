@@ -4,7 +4,8 @@ O motor do InfeKt-FM1 como plugin de instrumento para MPCs standalone com **MPC 
 pelo **MPC Plugin SDK 1.2** da Akai. Um mesmo pacote roda nos MPCs de 32 bits (Live, Live II, One, One+, X,
 X SE, **Key 61**, Key 37, Force: `infekt-ti-arm32.so`) e nos de 64 bits (Live III, XL: `infekt-ti-arm64.so`).
 
-Status: **fase 1, não testado em hardware ainda.** Passa no validador e no `host_sim` do SDK.
+Status: **1.0.0, testado e aprovado no MPC Key 61** (32 bits). Passa no validador e no `host_sim` do SDK.
+Receita completa de build: [`BUILD.md`](../../BUILD.md). Motivos: [`DECISIONS.md`](../../DECISIONS.md). Versões: [`CHANGELOG.md`](../../CHANGELOG.md).
 
 ## O que tem
 
@@ -13,12 +14,12 @@ Status: **fase 1, não testado em hardware ainda.** Passa no validador e no `hos
 - 192 parâmetros: todo byte de patch que o painel do FM-1 edita, mais os do shimmer, mais **Max Voices**
   (1–32, padrão 16). Todos automatizáveis e salvos no projeto. O patch inteiro (inclusive o nome e os bytes
   que nenhum controle edita) vai junto no estado do projeto.
-- Seis páginas na tela (OSC, FILTER, ENV, LFO, FX, ARP), com os Q-Links em linhas de quatro.
+- 15 páginas na tela, com os Q-Links em linhas de quatro (veja "Infekt-TI" abaixo).
 - Tempo do arpejador e dos LFOs sincronizados seguem o BPM do MPC.
 
-Ainda não tem: páginas para todos os 192 parâmetros (os outros estão salvos e automatizáveis, mas fora da tela),
-nomes de valor bonitos (os valores aparecem como o byte cru, 0–127 ou −64..+63), troca de patch por Program
-Change MIDI, proteção de CPU automática, importação de `.syx`.
+Ainda não tem: páginas para todos os parâmetros (cerca de 25 secundários estão salvos e automatizáveis, mas fora
+da tela), nomes de valor bonitos (os valores aparecem como o byte cru, 0–127 ou −64..+63), troca de patch por
+Program Change MIDI e proteção de CPU automática.
 
 ## Compilar
 
@@ -37,7 +38,7 @@ Testar no computador, sem MPC:
 
 ```sh
 H=third_party/mpc-plugin-sdk/.sdk-tools/host_sim
-L=platform/mpc/InfeKt/build/native/infekt.so
+L=platform/mpc/InfeKt/build/native/infekt-ti.so
 $H $L test --notes 48,55,60,64 --seconds 3 --playing
 $H $L render --out teste.wav --program 0
 ```
